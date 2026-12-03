@@ -372,6 +372,35 @@ async function update(body: Record<string, unknown>) {
   });
 }
 
+/**
+ * The order's current link, if it is still live and charges exactly this.
+ *
+ * Returns the link when it can be reused, `null` when a live link exists but
+ * charges something else (replacing it needs confirmation), and `undefined`
+ * when there is nothing worth keeping — already off, deleted, or unreadable —
+ * so a fresh link can be made without asking.
+ */
+async function matchingLiveLink(
+  stripe: Stripe,
+  linkId: string,
+  want: { currency: string; amount: number; name: string },
+): Promise<Stripe.PaymentLink | null | undefined> {
+  try {
+    const link = await stripe.paymentLinks.retrieve(linkId);
+    if (!link.active) return undefined;
+    const items = await stripe.paymentLinks.listLineItems(linkId, { limit: 1 });
+    const item = items.data[0];
+    const same =
+      link.currency === want.currency &&
+      item?.amount_total === want.amount &&
+      item?.description === want.name;
+    return same ? link : null;
+  } catch (error) {
+    console.warn("Could not read the existing payment link", error instanceof Error ? error.message : error);
+    return undefined;
+  }
+}
+
 /** Deactivates a Stripe payment link so the old total can no longer be paid. */
 async function cancelPaymentLink(linkId: string) {
   if (!linkId || !process.env.STRIPE_SECRET_KEY) return;
@@ -496,6 +525,37 @@ async function paymentLink(body: Record<string, unknown>) {
 
   try {
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+
+    // The link already with the customer is the one that has to keep working.
+    // Pressing the button again — to copy the link a second time, or from the
+    // edit screen a day later — used to mint a new link and switch the old one
+    // off, so the customer opened "This link is no longer active". If the
+    // live link already charges exactly this, it is handed back unchanged.
+    // Only a different amount, currency or name replaces it, and only when the
+    // caller says so knowingly.
+    const previousId = order.pending_payment_link ? String(order.pending_payment_link) : "";
+    if (previousId) {
+      const reusable = await matchingLiveLink(stripe, previousId, { currency, amount, name });
+      if (reusable) {
+        await sql`
+          UPDATE orders
+          SET pending_payment_url = ${reusable.url},
+              status = CASE WHEN status = 'awaiting_payment' THEN 'payment_link_sent' ELSE status END
+          WHERE id = ${order.id};
+        `;
+        return NextResponse.json({ ok: true, url: reusable.url, currency, amount: amount / 100, name, reused: true });
+      }
+      if (reusable === null && body.replace !== true) {
+        return NextResponse.json(
+          {
+            error: "A different payment link was already sent for this order. Replacing it will stop the old one working — confirm to replace it.",
+            needsReplace: true,
+          },
+          { status: 409 },
+        );
+      }
+    }
+
     const link = await stripe.paymentLinks.create({
       line_items: [{
         price_data: {

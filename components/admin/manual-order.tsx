@@ -33,6 +33,8 @@ export type ExistingOrder = {
   notes: string;
   status: string;
   hasPaymentLink: boolean;
+  /** The link already sent to the customer, so it can be copied again rather than replaced. */
+  paymentUrl?: string;
   items: Omit<Row, "key">[];
 };
 
@@ -90,7 +92,7 @@ export function ManualOrder({ windows, existing }: { windows: OrderWindow[]; exi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ id: number; orderNumber: number; total: number; paymentLinkCancelled?: boolean; cookItemsUpdated?: number } | null>(null);
-  const [linkUrl, setLinkUrl] = useState("");
+  const [linkUrl, setLinkUrl] = useState(existing?.paymentUrl ?? "");
   // Payment links default to shekels; dollars are for American cards, with the
   // amount typed in because the order's shekel total is not converted.
   const [linkCurrency, setLinkCurrency] = useState<"ils" | "usd">("ils");
@@ -230,6 +232,8 @@ export function ManualOrder({ windows, existing }: { windows: OrderWindow[]; exi
         paymentLinkCancelled: Boolean(data.paymentLinkCancelled),
         cookItemsUpdated: Number(data.cookItemsUpdated) || 0,
       });
+      // A cancelled link must not be offered for copying again.
+      if (data.paymentLinkCancelled) { setLinkUrl(""); setLinkLabel(""); }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "That order could not be saved.");
     } finally {
@@ -237,7 +241,7 @@ export function ManualOrder({ windows, existing }: { windows: OrderWindow[]; exi
     }
   }
 
-  async function createLink() {
+  async function createLink(replace = false) {
     if (!done) return;
     setBusy(true); setError("");
     try {
@@ -247,9 +251,19 @@ export function ManualOrder({ windows, existing }: { windows: OrderWindow[]; exi
           action: "paymentLink", orderId: done.id, currency: linkCurrency,
           itemName: linkName.trim() || undefined,
           amount: linkCurrency === "usd" ? linkAmount : undefined,
+          replace,
         }),
       });
       const data = await response.json();
+      // A different link is already with the customer. Replacing it switches
+      // theirs off, so it is never done without saying so.
+      if (response.status === 409 && data.needsReplace) {
+        if (window.confirm("A payment link for a different amount or name was already sent for this order.\n\nMake a new one? The link the customer already has will stop working — you must send them the new one.")) {
+          setBusy(false);
+          return createLink(true);
+        }
+        return;
+      }
       if (!response.ok) throw new Error(data.error || "That link could not be created.");
       setLinkUrl(data.url);
       setLinkLabel(`${data.currency === "usd" ? "$" : "₪"}${Number(data.amount).toFixed(2)}${data.currency === "usd" ? " USD" : ""} · ${data.name}`);
@@ -291,8 +305,8 @@ export function ManualOrder({ windows, existing }: { windows: OrderWindow[]; exi
             {paymentMethod === "unpaid" ? "Print invoice" : "Print receipt"}
           </PrintLink>
           {paymentMethod === "unpaid" && (
-            <button onClick={createLink} disabled={busy || (linkCurrency === "usd" && !(Number(linkAmount) > 0))} className="focus-ring rounded-full border-2 border-ink px-4 py-3.5 text-sm font-bold disabled:opacity-50">
-              {busy ? "Creating…" : linkCurrency === "usd" ? "Create a USD payment link" : "Create a payment link"}
+            <button onClick={() => createLink()} disabled={busy || (linkCurrency === "usd" && !(Number(linkAmount) > 0))} className="focus-ring rounded-full border-2 border-ink px-4 py-3.5 text-sm font-bold disabled:opacity-50">
+              {busy ? "Creating…" : linkUrl ? "Get payment link" : linkCurrency === "usd" ? "Create a USD payment link" : "Create a payment link"}
             </button>
           )}
         </div>
@@ -357,7 +371,7 @@ export function ManualOrder({ windows, existing }: { windows: OrderWindow[]; exi
                 </a>
               )}
             </div>
-            <p className="mt-2 text-[11px] text-ink/55">When they pay, the order is marked paid automatically. Creating another link turns this one off.</p>
+            <p className="mt-2 text-[11px] text-ink/55">When they pay, the order is marked paid automatically. This link stays live — pressing the button again gives you the same link unless the amount, currency or name changes.</p>
           </div>
         )}
 

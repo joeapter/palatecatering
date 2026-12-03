@@ -85,6 +85,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
     notes: order.allergies || "",
     status: order.status || "",
     hasPaymentLink: Boolean(order.pending_payment_url),
+    paymentUrl: order.pending_payment_url ? String(order.pending_payment_url) : undefined,
     items: (Array.isArray(order.items) ? order.items : []).map((item: Record<string, unknown>) => ({
       productId: item.productId ? Number(item.productId) : undefined,
       variantId: item.variantId ? Number(item.variantId) : undefined,
