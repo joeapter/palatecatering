@@ -27,3 +27,11 @@ Work log:
   "How it was paid" is "Not paid yet". Storefront orders have no Edit button, so no link from there.
   Also noticed: an order whose status is `payment_link_sent` shows "new" in the orders-board status dropdown,
   because that status isn't in the dropdown's list. Possible UX fix later: a "Payment link" button on the board.
+- 2026-12-07: Pesach 2027 menu prep. Reviewed a ChatGPT build prompt (advice given: build on the existing
+  /holidays/pesach page and holiday-menu system in the current brand; skip the meal planner; get prices first).
+  Built a private "Pesach Menu Prep Sheet" page in Joe's Claude account (live, saves as you type) holding all
+  78 draft dishes: sizes, prices, open questions, on/off menu. Source: `docs/pesach-2027/prep-sheet.html`.
+  Data lives in that page's database, not in this repo; it gets exported here when the menu is finalised.
+  The website itself was NOT changed.
+- 2026-12-07: Installed Node.js v26.14.0 (official build, checksum verified) at `~/Dev/.tools/node` on the
+  borrowed Mac. Not yet on the shell PATH.
