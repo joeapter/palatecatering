@@ -22,3 +22,8 @@ Decisions:
 
 Work log:
 - 2026-12-07: Added this session log.
+- 2026-12-07: Question: where is the "send a Stripe payment link" button for a hand-taken order? (No code change.)
+  The button only appears on the confirmation screen *after saving* an order (new or Edit), and only when
+  "How it was paid" is "Not paid yet". Storefront orders have no Edit button, so no link from there.
+  Also noticed: an order whose status is `payment_link_sent` shows "new" in the orders-board status dropdown,
+  because that status isn't in the dropdown's list. Possible UX fix later: a "Payment link" button on the board.
