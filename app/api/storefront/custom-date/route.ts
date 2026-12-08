@@ -30,7 +30,7 @@ const CLOSED_DATES: { from: string; to: string }[] = [
 
 export async function POST(request: Request) {
   try {
-    const { date } = await request.json();
+    const { date, weekday: weekdayOnly } = await request.json();
     const day = String(date || "").trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
       return NextResponse.json({ error: "Choose a date." }, { status: 400 });
@@ -55,6 +55,14 @@ export async function POST(request: Request) {
     if (daysAhead < MIN_DAYS_AHEAD) {
       return NextResponse.json(
         { error: `We need at least ${MIN_DAYS_AHEAD} days. The earliest date you can choose is ${MIN_DAYS_AHEAD} days from today.` },
+        { status: 400 },
+      );
+    }
+    // The "Weekday order" option is Sunday to Thursday. Friday and Shabbos are
+    // served by the published Shabbos windows and their own menu.
+    if (weekdayOnly && (info.weekday === "Friday" || info.weekday === "Saturday")) {
+      return NextResponse.json(
+        { error: "Weekday orders are Sunday to Thursday. For Friday or Shabbos, choose a Shabbos date." },
         { status: 400 },
       );
     }

@@ -9,7 +9,7 @@ export const revalidate = 86400;
 export const metadata: Metadata = {
   title: "Guides",
   description:
-    "Practical guides to ordering and serving Shabbos food — how much to order per person, reheating, and planning a kiddush.",
+    "Practical guides to ordering and serving kosher food in Beit Shemesh and Jerusalem — Shabbos quantities, reheating and leftovers, Yom Tov, kiddush, bris, sheva brachos, shiva meals and weekday orders.",
   alternates: { canonical: "/guides" },
 };
 
@@ -30,8 +30,8 @@ export default function GuidesPage() {
             What we tell people on the phone.
           </h1>
           <p className="mt-5 leading-8 text-ink/60">
-            Quantities, reheating, planning a kiddush — the practical things worth knowing
-            before you order, written out properly.
+            Quantities, reheating and leftovers, Yom Tov, simchas, shiva meals and weekday
+            orders — the practical things worth knowing before you order, written out properly.
           </p>
         </div>
       </section>
