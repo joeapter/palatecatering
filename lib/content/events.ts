@@ -134,10 +134,8 @@ export const EVENT_TYPES: EventType[] = [
     pricing: {
       tiers: [
         { label: "100+ guests", price: "₪80 / person" },
-        { label: "80–99 guests", price: "₪85 / person" },
-        { label: "60–79 guests", price: "₪95 / person" },
       ],
-      minimum: "Minimum 60 guests",
+      minimum: "Minimum 100 guests",
       note: "Add-ons and live stations are priced separately, below.",
     },
     highlights: [

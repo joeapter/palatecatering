@@ -203,7 +203,7 @@ export function CheckoutForm() {
             that out only after filling the form is a wasted trip. */}
         {!orderContext && (
           <div className="mt-5 rounded-xl border border-clay/30 bg-clay/10 p-4">
-            <p className="text-sm font-semibold">Choose your order date to continue.</p>
+            <p className="text-sm font-semibold">Choose your order date to continue — a Shabbos or Yom Tov date, or a weekday order at least 2 days ahead.</p>
             <button type="button" onClick={openOrderChooser} className="focus-ring mt-3 rounded-full bg-ink px-5 py-2.5 text-xs font-bold text-white">
               Choose a date
             </button>
@@ -265,6 +265,11 @@ export function CheckoutForm() {
         <p className="text-xs font-bold tracking-widest text-honey uppercase">Order summary</p>
         <h2 className="display t-h3 mt-2 font-semibold">{orderContext?.orderWindow.name || "Choose an order date"}</h2>
         <p className="mt-2 text-sm text-white/65">{orderContext?.fulfillment === "delivery" ? `Delivery to ${orderContext.deliveryZone?.name}` : "Pickup in Beit Shemesh"}</p>
+        {/* Where a customer who filled a basket for Shabbos realises it is for a
+            Tuesday simcha: switch to a weekday order without leaving checkout. */}
+        <button type="button" onClick={openOrderChooser} className="focus-ring mt-3 text-xs font-bold text-honey underline underline-offset-4">
+          {orderContext ? "Change date, or switch to a weekday order" : "Choose a date"}
+        </button>
         <div className="mt-6 space-y-4">
           {cart.map((line) => (
             <div key={line.key} className="flex justify-between gap-4 border-b border-white/10 pb-4 text-sm">
