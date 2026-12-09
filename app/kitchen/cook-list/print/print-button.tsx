@@ -1,2 +1,8 @@
 "use client";
-export function CookDayPrintButton(){return <button onClick={()=>window.print()} className="no-print rounded-full bg-ink px-5 py-3 text-sm font-bold text-white">Print cook day</button>}
+
+import { PrintButton } from "@/app/admin/orders/print/print-button";
+
+/** Same button as the admin's print views, so it also works on the iPhone. */
+export function CookDayPrintButton() {
+  return <PrintButton label="Print cook day" fileName="palate-cook-day.pdf" />;
+}

@@ -38,18 +38,22 @@ const MIN_ROOT_PX = 8.5;
  * in mixed type sizes reads as a mistake, and the tallest order is the one that
  * decides the constraint anyway.
  */
-function fitAll() {
-  const sheets = [...document.querySelectorAll<HTMLElement>(".print-sheet")];
+export function fitSheets(doc: Document) {
+  const sheets = [...doc.querySelectorAll<HTMLElement>(".print-sheet")];
   if (!sheets.length) return;
 
   const tallest = () => Math.max(...sheets.map((sheet) => sheet.scrollHeight));
 
   let root = BASE_ROOT_PX;
-  document.documentElement.style.fontSize = `${root}px`;
+  doc.documentElement.style.fontSize = `${root}px`;
   while (tallest() > PAGE_HEIGHT_PX && root > MIN_ROOT_PX) {
     root -= 0.5;
-    document.documentElement.style.fontSize = `${root}px`;
+    doc.documentElement.style.fontSize = `${root}px`;
   }
+}
+
+function fitAll() {
+  fitSheets(document);
 }
 
 export function FitToPage() {

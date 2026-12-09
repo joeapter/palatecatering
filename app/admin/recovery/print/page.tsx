@@ -73,7 +73,7 @@ export default async function BasketPrintPage({ searchParams }: { searchParams: 
           <h1 className="display text-4xl font-semibold">Basket</h1>
           <p className="text-sm text-black/60">Not an order yet — prices as the customer saw them.</p>
         </div>
-        <PrintButton />
+        <PrintButton label="Print" fileName="palate-basket.pdf" />
       </div>
 
       <section className="print-sheet">
