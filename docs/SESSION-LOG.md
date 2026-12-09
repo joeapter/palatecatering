@@ -47,3 +47,4 @@ Work log:
   Blank amounts now read "as needed" instead of "to taste". Migration `0033_unlinked_recipes.sql` **applied to
   production**; it adds the Poppyseed Honey Mustard Salad (from @erin.eats.mtl), unlinked.
 - 2026-12-09: Added "Nish Nish Salad Dressing" (unlinked; no catalog item by that name) directly in the production recipe book.
+- 2026-12-09: Added "Beef Empanadas · Filling" (linked to Chanukah item 304) in the production recipe book; method incomplete (only steps 1–2 were in the screenshot).
