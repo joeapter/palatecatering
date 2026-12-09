@@ -26,6 +26,8 @@ type StorefrontState = {
   setQuantity: (key: string, quantity: number) => void; removeLine: (key: string) => void;
 };
 
+type AddedNotice = { id: number; title: string; detail: string; image: string; quantity: number };
+
 const StorefrontContext = createContext<StorefrontState | null>(null);
 const STORAGE_KEY = "palate-storefront-v2";
 
@@ -99,12 +101,28 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     });
   }, [hydrated, orderContext]);
 
+  /**
+   * Adding to the cart used to slide the whole cart drawer open, so every dish
+   * cost the customer a "close" tap before they could pick the next one. A
+   * short confirmation that leaves the page alone keeps them shopping; the cart
+   * is one tap away from the toast or the header.
+   */
+  const [added, setAdded] = useState<AddedNotice | null>(null);
+  const addedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function announce(notice: Omit<AddedNotice, "id">) {
+    if (addedTimer.current) clearTimeout(addedTimer.current);
+    setAdded({ ...notice, id: Date.now() });
+    addedTimer.current = setTimeout(() => setAdded(null), 4000);
+  }
+  function dismissAdded() { if (addedTimer.current) clearTimeout(addedTimer.current); setAdded(null); }
+  useEffect(() => () => { if (addedTimer.current) clearTimeout(addedTimer.current); }, []);
+
   function addProduct(product: StorefrontProduct, variant: ProductVariant, quantity: number) {
     if (!orderContext) { setChooserOpen(true); return; }
     const key = `${product.id}:${variant.id ?? variant.label}`;
     setCart((lines) => { const existing = lines.find((line) => line.key === key); return existing ? lines.map((line) => line.key === key ? { ...line, quantity: line.quantity + quantity } : line) : [...lines, { key, productId: product.id, variantId: variant.id, title: product.title, image: product.image, variantLabel: variant.label, unitLabel: variant.unitLabel, unitPrice: variant.price, quantity, quantityStep: variant.quantityStep }]; });
     trackAddToCart({ id: product.id, title: product.title, price: variant.price, quantity, variant: variant.label });
-    setCartOpen(true);
+    announce({ title: product.title, detail: variant.label, image: product.image, quantity });
   }
   function addBundle(bundle: CartBundle, quantity: number) {
     if (!orderContext) { setChooserOpen(true); return; }
@@ -112,12 +130,12 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     const key = `bundle:${bundle.id}`;
     setCart((lines) => { const existing = lines.find((line) => line.key === key); return existing ? lines.map((line) => line.key === key ? { ...line, quantity: line.quantity + quantity } : line) : [...lines, { key, kind: "bundle" as const, bundleId: bundle.id, title: bundle.name, image: bundle.image, variantLabel: bundle.serves || "Package", unitLabel: "Package", unitPrice: bundle.price, quantity, quantityStep: 1 }]; });
     trackAddToCart({ id: `bundle-${bundle.id}`, title: bundle.name, price: bundle.price, quantity, category: "Packages" });
-    setCartOpen(true);
+    announce({ title: bundle.name, detail: bundle.serves || "Package", image: bundle.image, quantity });
   }
   function setQuantity(key: string, quantity: number) { setCart((lines) => lines.map((line) => line.key === key ? { ...line, quantity: Math.max(line.quantityStep, quantity) } : line)); }
   function removeLine(key: string) { setCart((lines) => lines.filter((line) => line.key !== key)); }
   const value = { cart, orderContext, cartOpen, setCartOpen, openOrderChooser: () => setChooserOpen(true), contextNotice, clearCart: () => setCart([]), addProduct, addBundle, replaceCart: (lines: CartLine[]) => setCart(lines), setQuantity, removeLine };
-  return <StorefrontContext.Provider value={value}>{children}<OrderChooser open={chooserOpen} current={orderContext} notice={contextNotice} onClose={() => setChooserOpen(false)} onSave={(selection) => { setOrderContext(selection); setContextNotice(""); setChooserOpen(false); }} /><CartDrawer /></StorefrontContext.Provider>;
+  return <StorefrontContext.Provider value={value}>{children}<OrderChooser open={chooserOpen} current={orderContext} notice={contextNotice} onClose={() => setChooserOpen(false)} onSave={(selection) => { setOrderContext(selection); setContextNotice(""); setChooserOpen(false); }} /><AddedToast notice={added} cartCount={cart.reduce((sum, line) => sum + line.quantity, 0)} onClose={dismissAdded} onViewCart={() => { dismissAdded(); setCartOpen(true); }} /><CartDrawer /></StorefrontContext.Provider>;
 }
 
 /**
@@ -134,8 +152,10 @@ function OrderChooser({ open, current, notice, onClose, onSave }: { open: boolea
   // sheet therefore keeps the list already on screen instead of blanking it,
   // and nothing sets state synchronously inside the effect below.
   const [loading, setLoading] = useState(true);
-  // A date of their own — a bris, a sheva brachos, an ordinary Tuesday.
-  const [customOpen, setCustomOpen] = useState(false);
+  // A weekday order — a bris, a sheva brachos, an ordinary Tuesday — on a
+  // date of their own rather than one of the published Shabbos/Yom Tov windows.
+  const [mode, setMode] = useState<"menu" | "weekday">("menu");
+  const [weekdayWindow, setWeekdayWindow] = useState<OrderWindow | null>(null);
   const [customDate, setCustomDate] = useState("");
   const [customError, setCustomError] = useState("");
   const [customBusy, setCustomBusy] = useState(false);
@@ -163,6 +183,11 @@ function OrderChooser({ open, current, notice, onClose, onSave }: { open: boolea
       // for anyone holding a closed window. Fall back to the first real option.
       const match = offered.find((item) => String(item.id) === String(saved));
       setWindowId(String(match?.id ?? offered[0]?.id ?? ""));
+      // Reopening the chooser on a weekday order returns to that tab, with
+      // the date they already picked, rather than to the Shabbos list.
+      if (held && !list.some((item) => String(item.id) === String(held.id))) {
+        setMode("weekday"); setWeekdayWindow(held); setCustomDate(held.event_date.slice(0, 10));
+      }
 
       const zoneList: DeliveryZone[] = data.deliveryZones || [];
       const zoneMatch = zoneList.find((item) => String(item.id) === String(current?.deliveryZone?.id));
@@ -175,27 +200,28 @@ function OrderChooser({ open, current, notice, onClose, onSave }: { open: boolea
     return () => { cancelled = true; };
   }, [open, current]);
   if (!open) return null;
-  const selectedWindow = windows.find((item) => String(item.id) === windowId); const selectedZone = zones.find((item) => String(item.id) === zoneId);
+  const menuWindows = windows.filter((item) => String(item.id) !== String(weekdayWindow?.id));
+  const selectedWindow = mode === "weekday" ? weekdayWindow ?? undefined : menuWindows.find((item) => String(item.id) === windowId) ?? menuWindows[0];
+  const selectedZone = zones.find((item) => String(item.id) === zoneId);
 
-  // Two days ahead, matching the cutoff rule. The server checks this again in
-  // Israel time — this only stops the picker offering an impossible date.
-  const earliest = new Date();
-  earliest.setDate(earliest.getDate() + 2);
-  const earliestDate = earliest.toISOString().slice(0, 10);
+  // Two days ahead in Israel time, matching the cutoff rule. The server checks
+  // this again — this only stops the picker offering an impossible date.
+  // (toISOString alone would use UTC and be a day off late at night in Israel.)
+  const todayIL = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+  const earliestDate = new Date(Date.parse(`${todayIL}T12:00:00Z`) + 2 * 86400000).toISOString().slice(0, 10);
+  const pickedDay = customDate ? new Date(`${customDate}T12:00:00Z`).getUTCDay() : -1;
+  const weekendPicked = pickedDay === 5 || pickedDay === 6;
 
   async function useCustomDate() {
     setCustomBusy(true); setCustomError("");
     try {
       const response = await fetch("/api/storefront/custom-date", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ date: customDate }),
+        body: JSON.stringify({ date: customDate, weekday: true }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "That date could not be set up.");
-      // Add it to the list and select it, so it behaves like any other window.
-      setWindows((current) => [...current.filter((w) => String(w.id) !== String(data.window.id)), data.window]);
-      setWindowId(String(data.window.id));
-      setCustomOpen(false);
+      setWeekdayWindow(data.window);
     } catch (caught) {
       setCustomError(caught instanceof Error ? caught.message : "That date could not be set up.");
     } finally {
@@ -222,12 +248,49 @@ function OrderChooser({ open, current, notice, onClose, onSave }: { open: boolea
             </p>
           )}
           <p className="mt-3 text-sm leading-6 text-ink/65">We’ll keep this selection with your cart and show the menu available for that date.</p>
-          <label className="mt-6 block text-xs font-bold uppercase">Order window
-            <select value={windowId} onChange={(event) => setWindowId(event.target.value)} disabled={loading || !windows.length} className="mt-2 w-full rounded-xl border border-ink/20 bg-white px-4 py-3.5 text-base font-medium normal-case sm:text-sm disabled:opacity-60">
-              {loading && !windows.length && <option value="">Loading dates…</option>}
-              {windows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-          </label>
+          <p className="mt-6 text-xs font-bold uppercase">Order type</p>
+          <div className="mt-2 grid grid-cols-2 gap-3">
+            {([["menu", "Shabbos & Yom Tov"], ["weekday", "Weekday order"]] as const).map(([value, label]) => (
+              <button key={value} onClick={() => setMode(value)} aria-pressed={mode === value} className={`focus-ring rounded-xl border px-3 py-3.5 text-sm font-bold ${mode === value ? "border-moss bg-moss text-white" : "border-ink/20 bg-white"}`}>{label}</button>
+            ))}
+          </div>
+
+          {mode === "menu" ? (
+            <label className="mt-5 block text-xs font-bold uppercase">Order window
+              <select value={selectedWindow ? String(selectedWindow.id) : ""} onChange={(event) => setWindowId(event.target.value)} disabled={loading || !menuWindows.length} className="mt-2 w-full rounded-xl border border-ink/20 bg-white px-4 py-3.5 text-base font-medium normal-case sm:text-sm disabled:opacity-60">
+                {loading && !menuWindows.length && <option value="">Loading dates…</option>}
+                {menuWindows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+          ) : (
+            <div className="mt-5 rounded-xl border border-ink/20 bg-white p-4">
+              <label className="block text-xs font-bold uppercase">Date of your event
+                <input
+                  type="date"
+                  value={customDate}
+                  min={earliestDate}
+                  onChange={(event) => { setCustomDate(event.target.value); setCustomError(""); if (weekdayWindow && event.target.value !== weekdayWindow.event_date.slice(0, 10)) setWeekdayWindow(null); }}
+                  className="date-input mt-2 block h-11 w-full max-w-full min-w-0 rounded-xl border border-ink/20 bg-white px-3 text-base normal-case sm:text-sm"
+                />
+              </label>
+              <p className="mt-2 text-xs leading-5 text-ink/55">
+                Sunday to Thursday, at least 2 days in advance — orders close at 23:59 two days before your date.
+              </p>
+              {weekendPicked && <p className="mt-2 text-xs font-semibold text-red-700">Weekday orders are Sunday to Thursday. For Friday or Shabbos, choose “Shabbos &amp; Yom Tov”.</p>}
+              {customError && <p className="mt-2 text-xs font-semibold text-red-700">{customError}</p>}
+              {weekdayWindow ? (
+                <p className="mt-3 rounded-lg bg-moss/10 px-3 py-2 text-sm font-semibold text-moss">✓ {weekdayWindow.name}</p>
+              ) : (
+                <button
+                  onClick={useCustomDate}
+                  disabled={!customDate || customDate < earliestDate || weekendPicked || customBusy}
+                  className="focus-ring mt-3 w-full rounded-full bg-ink px-4 py-3 text-xs font-bold text-white disabled:opacity-40"
+                >
+                  {customBusy ? "Checking…" : "Use this date"}
+                </button>
+              )}
+            </div>
+          )}
           {/* The deadline, spelled out. Two windows can share a date — erev
               Sukkos is also erev Shabbos — and they close on different days, so
               the name alone does not tell the customer what they are choosing. */}
@@ -235,43 +298,6 @@ function OrderChooser({ open, current, notice, onClose, onSave }: { open: boolea
             <p className="mt-2 text-xs leading-5 text-ink/55">
               Orders for this date close {new Date(selectedWindow.cutoff_at).toLocaleString("en-IL", { weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Jerusalem" })}.
             </p>
-          )}
-
-          {customOpen ? (
-            <div className="mt-3 rounded-xl border border-ink/20 bg-white p-3">
-              <label className="block text-xs font-bold uppercase">Your date
-                <input
-                  type="date"
-                  value={customDate}
-                  min={earliestDate}
-                  onChange={(event) => setCustomDate(event.target.value)}
-                  className="mt-1 h-11 w-full rounded-xl border border-ink/20 px-3 text-base normal-case sm:text-sm"
-                />
-              </label>
-              <p className="mt-2 text-xs leading-5 text-ink/55">
-                Orders close at 23:59 two days before, so the earliest we can take is two days from today.
-              </p>
-              {customError && <p className="mt-2 text-xs font-semibold text-red-700">{customError}</p>}
-              <div className="mt-3 flex gap-2">
-                <button
-                  onClick={useCustomDate}
-                  disabled={!customDate || customBusy}
-                  className="focus-ring flex-1 rounded-full bg-ink px-4 py-3 text-xs font-bold text-white disabled:opacity-40"
-                >
-                  {customBusy ? "Checking…" : "Use this date"}
-                </button>
-                <button onClick={() => { setCustomOpen(false); setCustomError(""); }} className="focus-ring rounded-full border border-ink/20 px-4 py-3 text-xs font-bold">
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              onClick={() => setCustomOpen(true)}
-              className="focus-ring mt-2 text-xs font-bold underline underline-offset-4"
-            >
-              Ordering for another date?
-            </button>
           )}
           <div className="mt-5 grid grid-cols-2 gap-3">
             {(["pickup", "delivery"] as const).map((type) => <button key={type} onClick={() => setFulfillment(type)} aria-pressed={fulfillment === type} className={`focus-ring rounded-xl border px-4 py-3.5 text-sm font-bold capitalize ${fulfillment === type ? "border-moss bg-moss text-white" : "border-ink/20 bg-white"}`}>{type}</button>)}
@@ -284,6 +310,37 @@ function OrderChooser({ open, current, notice, onClose, onSave }: { open: boolea
           <button disabled={!selectedWindow || (fulfillment === "delivery" && !selectedZone)} onClick={() => selectedWindow && onSave({ orderWindow: selectedWindow, fulfillment, deliveryZone: fulfillment === "delivery" ? selectedZone : undefined })} className="focus-ring w-full rounded-full bg-ink px-6 py-4 text-sm font-bold text-white disabled:opacity-40">Start ordering</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Top of the screen on a phone, where it cannot sit on the fixed order bar at
+ * the bottom; top right on a desktop, under the cart button it points to.
+ * `aria-live` so a screen reader hears the item was added without the focus
+ * being pulled away from the menu.
+ */
+function AddedToast({ notice, cartCount, onClose, onViewCart }: { notice: AddedNotice | null; cartCount: number; onClose: () => void; onViewCart: () => void }) {
+  return (
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex justify-center px-3 sm:top-20 sm:justify-end sm:px-6">
+      {notice && (
+        <div key={notice.id} role="status" className="toast-in pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border border-ink/10 bg-cream p-3 shadow-2xl">
+          {notice.image && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={notice.image} alt="" className="size-14 shrink-0 rounded-xl object-cover" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-bold tracking-widest text-moss uppercase">✓ Added to cart</p>
+            <p className="truncate text-sm font-bold">{notice.quantity} × {notice.title}</p>
+            <p className="truncate text-xs text-ink/55">{notice.detail}</p>
+            <div className="mt-2 flex gap-2">
+              <button onClick={onClose} className="focus-ring rounded-full border border-ink/20 px-3 py-2 text-xs font-bold">Keep shopping</button>
+              <button onClick={onViewCart} className="focus-ring rounded-full bg-ink px-3 py-2 text-xs font-bold text-white">View cart ({cartCount})</button>
+            </div>
+          </div>
+          <button onClick={onClose} aria-label="Dismiss" className="focus-ring -mr-1 flex size-8 shrink-0 items-center justify-center rounded-full text-lg text-ink/50">×</button>
+        </div>
+      )}
     </div>
   );
 }
