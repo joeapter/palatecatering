@@ -41,3 +41,5 @@ Work log:
   **applied to production** (Neon, via Vercel's HTTPS SQL endpoint). The Poppers sauce Joe sent was already in the
   book (kitchen entered it in August at double quantity for 3 kg, with method), so that recipe was named "Sauce"
   rather than duplicated. Next: show a dish's recipes from the cook list.
+- 2026-12-09: Recipes: "Share" button on every recipe (list row and opened recipe) makes a one-page PDF and opens
+  the phone's share sheet (WhatsApp etc.); on desktop it downloads. The opened recipe shares the batch size shown.

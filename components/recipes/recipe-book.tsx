@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { buildRecipePdf, preloadRecipePdf, shareRecipePdf } from "@/lib/recipe-pdf";
 
 type Ingredient = { id?: number; name: string; quantity: number | string | null; unit: string | null; note: string | null };
 type Recipe = {
@@ -31,6 +32,62 @@ export function formatAmount(value: number) {
   const match = FRACTIONS.find(([fraction]) => Math.abs(rest - fraction) < 0.01);
   if (!match) return String(Number(value.toFixed(2)));
   return whole ? `${whole} ${match[1]}` : match[1];
+}
+
+/** The recipe as the PDF shows it, at the batch size being made. */
+function pdfFor(recipe: Recipe, making: number) {
+  const base = Number(recipe.base_quantity) || 1;
+  const factor = base > 0 ? making / base : 1;
+  return {
+    title: recipeLabel(recipe),
+    making: making === 1
+      ? recipe.base_unit || recipe.sold_by || "1 batch"
+      : `${formatAmount(making)} × ${recipe.base_unit || recipe.sold_by || "batch"}`,
+    ingredients: recipe.ingredients.map((item) => ({
+      name: item.name,
+      note: item.note,
+      amount: item.quantity == null ? "to taste" : `${formatAmount(Number(item.quantity) * factor)} ${item.unit || ""}`.trim(),
+    })),
+    method: recipe.method,
+    notes: recipe.notes,
+  };
+}
+
+/**
+ * Share a recipe as a PDF — on a phone this opens the share sheet, so it can
+ * go straight to WhatsApp. The PDF library is loaded when the book opens,
+ * because the share sheet must open within the tap itself.
+ */
+function ShareButton({ recipe, making, compact = false }: { recipe: Recipe; making: number; compact?: boolean }) {
+  const [state, setState] = useState<"idle" | "working" | "failed">("idle");
+
+  async function share() {
+    setState("working");
+    try {
+      let file = buildRecipePdf(pdfFor(recipe, making));
+      if (!file) { await preloadRecipePdf(); file = buildRecipePdf(pdfFor(recipe, making)); }
+      if (!file) throw new Error("PDF not ready");
+      await shareRecipePdf(file, recipeLabel(recipe));
+      setState("idle");
+    } catch (caught) {
+      console.error("Recipe share failed", caught);
+      setState("failed");
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={share}
+      disabled={state === "working"}
+      aria-label={`Share ${recipeLabel(recipe)} as a PDF`}
+      className={compact
+        ? "focus-ring shrink-0 rounded-full border border-ink/20 px-3.5 py-2 text-xs font-bold disabled:opacity-50"
+        : "focus-ring flex-1 rounded-full bg-ink px-4 py-3 text-xs font-bold text-white disabled:opacity-50"}
+    >
+      {state === "working" ? "Preparing…" : state === "failed" ? "Try again" : compact ? "Share" : "Share PDF"}
+    </button>
+  );
 }
 
 type AvailableProduct = { id: number; title: string; sold_by: string | null; category: string | null };
@@ -71,6 +128,8 @@ export function RecipeBook({ canDelete }: { canDelete: boolean }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // Ready before anyone taps Share: the share sheet only opens inside the tap.
+  useEffect(() => { preloadRecipePdf().catch(() => {}); }, []);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -137,10 +196,11 @@ export function RecipeBook({ canDelete }: { canDelete: boolean }) {
         <ul className="mt-5 space-y-3">
           {filtered.map((recipe) => (
             <li key={recipe.id} className="rounded-2xl border border-ink/10 bg-white">
+              <div className="flex items-center gap-2 pr-3">
               <button
                 onClick={() => { setOpenId(openId === recipe.id ? null : recipe.id); setEditing(null); }}
                 aria-expanded={openId === recipe.id}
-                className="flex w-full items-center justify-between gap-3 p-4 text-left"
+                className="flex min-w-0 flex-1 items-center justify-between gap-3 p-4 text-left"
               >
                 <span className="min-w-0">
                   <span className="block font-bold">{recipeLabel(recipe)}</span>
@@ -151,6 +211,8 @@ export function RecipeBook({ canDelete }: { canDelete: boolean }) {
                 </span>
                 <span aria-hidden="true" className={`shrink-0 transition-transform ${openId === recipe.id ? "rotate-180" : ""}`}>⌄</span>
               </button>
+              {openId !== recipe.id && <ShareButton recipe={recipe} making={Number(recipe.base_quantity) || 1} compact />}
+              </div>
 
               {openId === recipe.id && (
                 editing === recipe.id
@@ -274,6 +336,7 @@ function RecipeView({ recipe, onEdit, onDelete }: { recipe: Recipe; onEdit: () =
       {recipe.notes && <p className="mt-3 rounded-xl bg-honey/20 p-3 text-sm leading-6">{recipe.notes}</p>}
 
       <div className="mt-4 flex gap-2">
+        <ShareButton recipe={recipe} making={making} />
         <button onClick={onEdit} className="focus-ring flex-1 rounded-full border border-ink/20 px-4 py-3 text-xs font-bold">Edit</button>
         {onDelete && <button onClick={onDelete} className="focus-ring rounded-full border border-red-300 px-4 py-3 text-xs font-bold text-red-700">Delete</button>}
       </div>
