@@ -52,3 +52,4 @@ Work log:
 - 2026-12-09: Deleted "Cinnamon Crumb Muffins" at Joe's request (a replacement is coming).
 - 2026-12-09: Added "Chewy Chocolate Chip Cookies" (unlinked, 100 cookies) in the production recipe book; method incomplete (steps 1–2 only).
 - 2026-12-09: Added "Mini Muffin Platter · Chocolate Chip Mini Muffins" (24 mini muffins, from allrecipes) replacing the deleted crumb muffins; method not yet supplied.
+- 2026-12-09: Added "Marinated Mushrooms · Dressing" (item 12) — no lemon juice, +2 tbsp sugar per Joe; method not yet supplied.
