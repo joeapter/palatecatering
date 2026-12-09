@@ -36,3 +36,7 @@ Work log:
 - 2026-12-07: Installed Node.js v26.14.0 (official build, checksum verified) at `~/Dev/.tools/node` on the
   borrowed Mac. Not yet on the shell PATH.
 - 2026-12-09: Prep sheet: all 8 Dips & Salads set to Joe's Dill Dip sizes (250 g ₪45 / 500 ml ₪80 / 1 Liter ₪150); their open questions cleared.
+- 2026-12-09: Recipes for kitchen staff. A dish can now hold several named recipes (e.g. "Poppers · Sauce"), each
+  linked to its catalog item; amounts accept and show fractions (1/2, 1 1/2). Migration `0032_named_recipes.sql`
+  also enters the first recipe Joe sent: Poppers sauce (sugar, brown sugar, honey 1/2 cup each; Frank's 1/3 cup).
+  **Apply 0032 to the production database** before/with the deploy. Next: show a dish's recipes from the cook list.

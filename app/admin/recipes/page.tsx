@@ -12,7 +12,8 @@ export default async function AdminRecipesPage() {
       <p className="mt-2 max-w-2xl text-xs leading-5 text-ink/60 sm:mt-3 sm:text-sm sm:leading-6">
         How each dish is made, written once and scaled on the day. The kitchen can read and
         edit these too, so whoever cooks a dish can correct it without going through the office.
-        A dish can only be added while it has no recipe yet.
+        A dish can hold several named recipes — Poppers · Sauce, Poppers · Chicken — each
+        linked to its item on the catalog.
       </p>
       <div className="mt-8">
         <RecipeBook canDelete />

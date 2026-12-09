@@ -21,11 +21,28 @@ function clean(value: unknown, max = 200) {
   return String(value ?? "").trim().slice(0, max);
 }
 
-/** Empty string and a missing value both mean "no number", not zero. */
+/**
+ * Empty string and a missing value both mean "no number", not zero.
+ *
+ * Recipes are written the way they are spoken — "1/2 cup", "1 1/2 tbsp" — so a
+ * fraction or a mixed number is read as one. Without this, "1/2" failed to
+ * parse and was silently saved as "to taste".
+ */
 function numberOrNull(value: unknown) {
-  if (value === null || value === undefined || String(value).trim() === "") return null;
-  const parsed = Number(value);
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim().replace(/\u00bd/g, " 1/2").replace(/\u00bc/g, " 1/4").replace(/\u00be/g, " 3/4").replace(/\u2153/g, " 1/3").replace(/\u2154/g, " 2/3").trim();
+  if (text === "") return null;
+  const mixed = text.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+  if (mixed) return Number(mixed[3]) ? Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]) : null;
+  const fraction = text.match(/^(\d*\.?\d+)\s*\/\s*(\d+)$/);
+  if (fraction) return Number(fraction[2]) ? Number(fraction[1]) / Number(fraction[2]) : null;
+  const parsed = Number(text);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Postgres unique_violation: two recipes on one dish with the same name. */
+function isDuplicate(error: unknown) {
+  return (error as { code?: string })?.code === "23505";
 }
 
 export async function GET(request: Request) {
@@ -34,24 +51,23 @@ export async function GET(request: Request) {
   try {
     const [recipes, ingredients, products] = await Promise.all([
       sql`
-        SELECT r.id, r.product_id, r.base_quantity, r.base_unit, r.method, r.notes, r.updated_at,
+        SELECT r.id, r.product_id, r.name, r.base_quantity, r.base_unit, r.method, r.notes, r.updated_at,
                p.title, p.image_url, p.sold_by, c.name AS category
         FROM recipes r
         JOIN products p ON p.id = r.product_id
         LEFT JOIN categories c ON c.id = p.category_id
-        ORDER BY p.title;
+        ORDER BY p.title, r.name NULLS FIRST;
       `,
       sql`SELECT id, recipe_id, name, quantity, unit, note, sort_order FROM recipe_ingredients ORDER BY recipe_id, sort_order, id;`,
-      // Only dishes without a recipe can be added, so the picker offers exactly
-      // those rather than letting someone choose and then be refused.
+      // Every dish on the catalog can take another recipe (a sauce, a
+      // marinade), so the picker offers them all.
       sql`
         SELECT p.id, p.title, p.sold_by, c.name AS category
         FROM products p
         LEFT JOIN categories c ON c.id = p.category_id
         WHERE p.active = true
-          AND NOT EXISTS (SELECT 1 FROM recipes r WHERE r.product_id = p.id)
         ORDER BY p.title
-        LIMIT 500;
+        LIMIT 1000;
       `,
     ]);
 
@@ -84,31 +100,42 @@ export async function POST(request: Request) {
       if (!productId) return NextResponse.json({ error: "Choose a dish." }, { status: 400 });
       try {
         const { rows } = await sql`
-          INSERT INTO recipes (product_id, base_quantity, base_unit, updated_by)
-          VALUES (${productId}, ${numberOrNull(body.baseQuantity) ?? 1}, ${clean(body.baseUnit, 80) || null}, ${who})
+          INSERT INTO recipes (product_id, name, base_quantity, base_unit, updated_by)
+          VALUES (${productId}, ${clean(body.name, 80) || null}, ${numberOrNull(body.baseQuantity) ?? 1}, ${clean(body.baseUnit, 80) || null}, ${who})
           RETURNING id;
         `;
         return NextResponse.json({ ok: true, id: rows[0].id });
-      } catch {
-        // The unique constraint is the real guard against two people adding the
-        // same dish at once; the picker only hides it.
-        return NextResponse.json({ error: "That dish already has a recipe." }, { status: 409 });
+      } catch (error) {
+        // The unique index is the real guard against two people adding the
+        // same recipe at once.
+        if (isDuplicate(error)) {
+          return NextResponse.json({ error: "That dish already has a recipe with that name. Give this one a different name, e.g. “Sauce”." }, { status: 409 });
+        }
+        throw error;
       }
     }
 
     if (body.action === "update") {
       const id = Number(body.id);
       if (!id) return NextResponse.json({ error: "Unknown recipe." }, { status: 400 });
-      await sql`
-        UPDATE recipes SET
-          base_quantity = COALESCE(${numberOrNull(body.baseQuantity)}, base_quantity),
-          base_unit = ${clean(body.baseUnit, 80) || null},
-          method = ${clean(body.method, 8000) || null},
-          notes = ${clean(body.notes, 2000) || null},
-          updated_at = now(),
-          updated_by = ${who}
-        WHERE id = ${id};
-      `;
+      try {
+        await sql`
+          UPDATE recipes SET
+            name = ${clean(body.name, 80) || null},
+            base_quantity = COALESCE(${numberOrNull(body.baseQuantity)}, base_quantity),
+            base_unit = ${clean(body.baseUnit, 80) || null},
+            method = ${clean(body.method, 8000) || null},
+            notes = ${clean(body.notes, 2000) || null},
+            updated_at = now(),
+            updated_by = ${who}
+          WHERE id = ${id};
+        `;
+      } catch (error) {
+        if (isDuplicate(error)) {
+          return NextResponse.json({ error: "That dish already has a recipe with that name." }, { status: 409 });
+        }
+        throw error;
+      }
       return NextResponse.json({ ok: true });
     }
 
