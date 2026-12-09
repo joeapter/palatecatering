@@ -38,5 +38,6 @@ Work log:
 - 2026-12-09: Prep sheet: all 8 Dips & Salads set to Joe's Dill Dip sizes (250 g ₪45 / 500 ml ₪80 / 1 Liter ₪150); their open questions cleared.
 - 2026-12-09: Recipes for kitchen staff. A dish can now hold several named recipes (e.g. "Poppers · Sauce"), each
   linked to its catalog item; amounts accept and show fractions (1/2, 1 1/2). Migration `0032_named_recipes.sql`
-  also enters the first recipe Joe sent: Poppers sauce (sugar, brown sugar, honey 1/2 cup each; Frank's 1/3 cup).
-  **Apply 0032 to the production database** before/with the deploy. Next: show a dish's recipes from the cook list.
+  **applied to production** (Neon, via Vercel's HTTPS SQL endpoint). The Poppers sauce Joe sent was already in the
+  book (kitchen entered it in August at double quantity for 3 kg, with method), so that recipe was named "Sauce"
+  rather than duplicated. Next: show a dish's recipes from the cook list.

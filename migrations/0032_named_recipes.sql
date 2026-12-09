@@ -22,10 +22,19 @@ ALTER TABLE recipes DROP CONSTRAINT IF EXISTS recipes_product_id_key;
 CREATE UNIQUE INDEX IF NOT EXISTS recipes_product_name_key
   ON recipes (product_id, lower(coalesce(name, '')));
 
--- Poppers sauce, as sent 2026-12-09. Linked to the Shabbos menu's "Poppers"
--- (the oldest active product of that exact name). Yield and method were not in
--- the message, so the yield is "1 batch" and the method is left for the
--- kitchen to fill in.
+-- Poppers sauce, as sent 2026-12-09 (sugar, brown sugar, honey 1/2 cup each,
+-- Frank's 1/3 cup). The kitchen had already entered this same sauce as the
+-- Poppers recipe, at double quantity for a 3 kg batch, with its method. So the
+-- existing unnamed Poppers recipe is named "Sauce" and its amounts are left as
+-- the kitchen wrote them; only if there is none is the sent version inserted.
+UPDATE recipes SET name = 'Sauce', updated_at = now()
+WHERE name IS NULL
+  AND product_id = (SELECT id FROM products WHERE title = 'Poppers' AND active = true ORDER BY id LIMIT 1)
+  AND NOT EXISTS (
+    SELECT 1 FROM recipes s
+    WHERE s.product_id = recipes.product_id AND lower(coalesce(s.name, '')) = 'sauce'
+  );
+
 WITH dish AS (
   SELECT id FROM products
   WHERE title = 'Poppers' AND active = true
@@ -33,7 +42,7 @@ WITH dish AS (
   LIMIT 1
 ), created AS (
   INSERT INTO recipes (product_id, name, base_quantity, base_unit, updated_by)
-  SELECT dish.id, 'Sauce', 1, 'batch', 'admin'
+  SELECT dish.id, 'Sauce', 1, '1.5 Kg pan', 'admin'
   FROM dish
   WHERE NOT EXISTS (
     SELECT 1 FROM recipes r
