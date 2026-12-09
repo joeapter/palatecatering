@@ -5,14 +5,21 @@ import { buildRecipePdf, preloadRecipePdf, shareRecipePdf } from "@/lib/recipe-p
 
 type Ingredient = { id?: number; name: string; quantity: number | string | null; unit: string | null; note: string | null };
 type Recipe = {
-  id: number; product_id: number; name: string | null; title: string; category: string | null; sold_by: string | null;
+  id: number; product_id: number | null; name: string | null; title: string | null; category: string | null; sold_by: string | null;
   base_quantity: string | number; base_unit: string | null; method: string | null; notes: string | null;
   updated_at: string; ingredients: Ingredient[];
 };
-/** "Poppers · Sauce", or just "Poppers" for the dish's own recipe. */
+/**
+ * "Poppers · Sauce"; just "Poppers" for the dish's own recipe; just the name
+ * for a recipe not linked to any dish yet.
+ */
 function recipeLabel(recipe: Pick<Recipe, "title" | "name">) {
+  if (!recipe.title) return recipe.name || "Untitled recipe";
   return recipe.name ? `${recipe.title} · ${recipe.name}` : recipe.title;
 }
+
+/** No number means "use what looks right" — salt, or a handful of greens. */
+const NO_AMOUNT = "as needed";
 
 const FRACTIONS: [number, string][] = [
   [1 / 8, "1/8"], [1 / 4, "1/4"], [1 / 3, "1/3"], [3 / 8, "3/8"], [1 / 2, "1/2"],
@@ -46,7 +53,7 @@ function pdfFor(recipe: Recipe, making: number) {
     ingredients: recipe.ingredients.map((item) => ({
       name: item.name,
       note: item.note,
-      amount: item.quantity == null ? "to taste" : `${formatAmount(Number(item.quantity) * factor)} ${item.unit || ""}`.trim(),
+      amount: item.quantity == null ? NO_AMOUNT : `${formatAmount(Number(item.quantity) * factor)} ${item.unit || ""}`.trim(),
     })),
     method: recipe.method,
     notes: recipe.notes,
@@ -135,7 +142,7 @@ export function RecipeBook({ canDelete }: { canDelete: boolean }) {
     const term = query.trim().toLowerCase();
     if (!term) return recipes || [];
     return (recipes || []).filter((r) =>
-      r.title.toLowerCase().includes(term) ||
+      (r.title || "").toLowerCase().includes(term) ||
       (r.name || "").toLowerCase().includes(term) ||
       (r.category || "").toLowerCase().includes(term) ||
       r.ingredients.some((i) => i.name.toLowerCase().includes(term)),
@@ -205,7 +212,7 @@ export function RecipeBook({ canDelete }: { canDelete: boolean }) {
                 <span className="min-w-0">
                   <span className="block font-bold">{recipeLabel(recipe)}</span>
                   <span className="mt-0.5 block text-xs text-ink/55">
-                    {recipe.category || "—"} · {recipe.ingredients.length} ingredient{recipe.ingredients.length === 1 ? "" : "s"}
+                    {recipe.product_id ? recipe.category || "—" : "Not linked to a dish"} · {recipe.ingredients.length} ingredient{recipe.ingredients.length === 1 ? "" : "s"}
                     {recipe.base_unit ? ` · makes ${recipe.base_quantity} × ${recipe.base_unit}` : ""}
                   </span>
                 </span>
@@ -216,7 +223,7 @@ export function RecipeBook({ canDelete }: { canDelete: boolean }) {
 
               {openId === recipe.id && (
                 editing === recipe.id
-                  ? <RecipeEditor recipe={recipe} busy={busy} onCancel={() => setEditing(null)} onSave={async (patch, ingredients) => {
+                  ? <RecipeEditor recipe={recipe} products={available} busy={busy} onCancel={() => setEditing(null)} onSave={async (patch, ingredients) => {
                       // Stop on a refused update (e.g. a duplicate name) so the
                       // editor stays open with the typed work still in it.
                       if (!(await send({ action: "update", id: recipe.id, ...patch }))) return;
@@ -256,14 +263,14 @@ function AddRecipe({ products, busy, onCreate }: { products: AvailableProduct[];
         <>
           <label className="mt-3 block text-xs font-bold uppercase">Dish
             <select value={productId} onChange={(event) => setProductId(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-ink/20 px-3 text-sm font-medium normal-case">
-              <option value="">Choose a dish…</option>
+              <option value="">Not linked to a dish yet</option>
               {products.map((product) => (
                 <option key={product.id} value={product.id}>{product.title}{product.category ? ` · ${product.category}` : ""}</option>
               ))}
             </select>
           </label>
           <label className="mt-3 block text-xs font-bold uppercase">Recipe name
-            <input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Sauce, Marinade — blank for the dish itself" className="mt-1 h-11 w-full rounded-xl border border-ink/20 px-3 text-sm normal-case" />
+            <input value={name} onChange={(event) => setName(event.target.value)} placeholder={productId ? "e.g. Sauce, Marinade — blank for the dish itself" : "e.g. Poppyseed Honey Mustard Salad"} className="mt-1 h-11 w-full rounded-xl border border-ink/20 px-3 text-sm normal-case" />
           </label>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <label className="block text-xs font-bold uppercase">This makes
@@ -274,7 +281,7 @@ function AddRecipe({ products, busy, onCreate }: { products: AvailableProduct[];
             </label>
           </div>
           <button
-            disabled={!productId || busy}
+            disabled={(!productId && !name.trim()) || busy}
             onClick={() => onCreate(Number(productId), name, Number(baseQuantity) || 1, baseUnit)}
             className="focus-ring mt-4 w-full rounded-full bg-ink px-5 py-3.5 text-sm font-bold text-white disabled:opacity-40"
           >
@@ -319,7 +326,7 @@ function RecipeView({ recipe, onEdit, onDelete }: { recipe: Recipe; onEdit: () =
                 </span>
                 <span className="shrink-0 text-right font-bold tabular-nums">
                   {/* "To taste" has no number and must never be multiplied. */}
-                  {quantity == null ? <span className="text-ink/50 italic">to taste</span> : `${formatAmount(quantity)} ${ingredient.unit || ""}`}
+                  {quantity == null ? <span className="text-ink/50 italic">{NO_AMOUNT}</span> : `${formatAmount(quantity)} ${ingredient.unit || ""}`}
                 </span>
               </li>
             );
@@ -344,11 +351,12 @@ function RecipeView({ recipe, onEdit, onDelete }: { recipe: Recipe; onEdit: () =
   );
 }
 
-function RecipeEditor({ recipe, busy, onCancel, onSave }: {
-  recipe: Recipe; busy: boolean; onCancel: () => void;
+function RecipeEditor({ recipe, products, busy, onCancel, onSave }: {
+  recipe: Recipe; products: AvailableProduct[]; busy: boolean; onCancel: () => void;
   onSave: (patch: Record<string, unknown>, ingredients: Ingredient[]) => void;
 }) {
   const [name, setName] = useState(recipe.name || "");
+  const [productId, setProductId] = useState(recipe.product_id ? String(recipe.product_id) : "");
   const [baseQuantity, setBaseQuantity] = useState(String(recipe.base_quantity ?? 1));
   const [baseUnit, setBaseUnit] = useState(recipe.base_unit || "");
   const [method, setMethod] = useState(recipe.method || "");
@@ -366,6 +374,19 @@ function RecipeEditor({ recipe, busy, onCancel, onSave }: {
 
   return (
     <div className="border-t border-ink/10 p-4">
+      <label className="mb-3 block text-xs font-bold uppercase">Dish on the catalog
+        <select value={productId} onChange={(e) => setProductId(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-ink/20 px-3 text-sm font-medium normal-case">
+          <option value="">Not linked to a dish yet</option>
+          {/* The picker lists active dishes only; keep a dish that has since
+              left the menu selectable, so saving doesn't silently unlink it. */}
+          {recipe.product_id && !products.some((p) => p.id === recipe.product_id) && (
+            <option value={recipe.product_id}>{recipe.title} (not on the menu)</option>
+          )}
+          {products.map((product) => (
+            <option key={product.id} value={product.id}>{product.title}{product.category ? ` · ${product.category}` : ""}</option>
+          ))}
+        </select>
+      </label>
       <label className="mb-3 block text-xs font-bold uppercase">Recipe name
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sauce — blank for the dish itself" className="mt-1 h-11 w-full rounded-xl border border-ink/20 px-3 text-sm normal-case" />
       </label>
@@ -379,7 +400,7 @@ function RecipeEditor({ recipe, busy, onCancel, onSave }: {
       </div>
 
       <p className="mt-5 text-xs font-bold tracking-wider text-clay uppercase">Ingredients</p>
-      <p className="mt-1 text-xs text-ink/55">Amounts for one batch as described above. Fractions are fine (1/2, 1 1/2). Leave the amount blank for “to taste”.</p>
+      <p className="mt-1 text-xs text-ink/55">Amounts for one batch as described above. Fractions are fine (1/2, 1 1/2). Leave the amount blank for “as needed”.</p>
       <ul className="mt-3 space-y-2">
         {rows.map((row, index) => (
           <li key={index} className="grid grid-cols-[1fr_4.5rem_4.5rem_2.75rem] gap-2">
@@ -405,7 +426,7 @@ function RecipeEditor({ recipe, busy, onCancel, onSave }: {
         <button
           disabled={busy}
           onClick={() => onSave(
-            { name, baseQuantity: Number(baseQuantity) || 1, baseUnit, method, notes },
+            { productId: Number(productId) || null, name, baseQuantity: Number(baseQuantity) || 1, baseUnit, method, notes },
             rows.filter((row) => row.name.trim()),
           )}
           className="focus-ring flex-1 rounded-full bg-ink px-4 py-3.5 text-sm font-bold text-white disabled:opacity-50"

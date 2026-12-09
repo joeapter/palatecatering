@@ -43,3 +43,6 @@ Work log:
   rather than duplicated. Next: show a dish's recipes from the cook list.
 - 2026-12-09: Recipes: "Share" button on every recipe (list row and opened recipe) makes a one-page PDF and opens
   the phone's share sheet (WhatsApp etc.); on desktop it downloads. The opened recipe shares the batch size shown.
+- 2026-12-09: Recipes can exist without a catalog item (link one later via "Dish on the catalog" in the editor).
+  Blank amounts now read "as needed" instead of "to taste". Migration `0033_unlinked_recipes.sql` **applied to
+  production**; it adds the Poppyseed Honey Mustard Salad (from @erin.eats.mtl), unlinked.

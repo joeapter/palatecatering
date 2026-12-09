@@ -54,9 +54,10 @@ export async function GET(request: Request) {
         SELECT r.id, r.product_id, r.name, r.base_quantity, r.base_unit, r.method, r.notes, r.updated_at,
                p.title, p.image_url, p.sold_by, c.name AS category
         FROM recipes r
-        JOIN products p ON p.id = r.product_id
+        -- LEFT JOIN: a recipe need not be linked to a dish yet.
+        LEFT JOIN products p ON p.id = r.product_id
         LEFT JOIN categories c ON c.id = p.category_id
-        ORDER BY p.title, r.name NULLS FIRST;
+        ORDER BY coalesce(p.title, r.name), r.name NULLS FIRST;
       `,
       sql`SELECT id, recipe_id, name, quantity, unit, note, sort_order FROM recipe_ingredients ORDER BY recipe_id, sort_order, id;`,
       // Every dish on the catalog can take another recipe (a sauce, a
@@ -96,8 +97,12 @@ export async function POST(request: Request) {
     const who = isAdminRequest(request) ? "admin" : "kitchen";
 
     if (body.action === "create") {
-      const productId = Number(body.productId);
-      if (!productId) return NextResponse.json({ error: "Choose a dish." }, { status: 400 });
+      // No dish is fine — a recipe can be kept before it is on the menu — but
+      // then its name is all it is called, so the name is required.
+      const productId = Number(body.productId) || null;
+      if (!productId && !clean(body.name, 80)) {
+        return NextResponse.json({ error: "Give the recipe a name, or choose the dish it belongs to." }, { status: 400 });
+      }
       try {
         const { rows } = await sql`
           INSERT INTO recipes (product_id, name, base_quantity, base_unit, updated_by)
@@ -109,7 +114,7 @@ export async function POST(request: Request) {
         // The unique index is the real guard against two people adding the
         // same recipe at once.
         if (isDuplicate(error)) {
-          return NextResponse.json({ error: "That dish already has a recipe with that name. Give this one a different name, e.g. “Sauce”." }, { status: 409 });
+          return NextResponse.json({ error: "There's already a recipe with that name for that dish. Give this one a different name, e.g. “Sauce”." }, { status: 409 });
         }
         throw error;
       }
@@ -118,7 +123,16 @@ export async function POST(request: Request) {
     if (body.action === "update") {
       const id = Number(body.id);
       if (!id) return NextResponse.json({ error: "Unknown recipe." }, { status: 400 });
+      // Linking (or unlinking) a dish is part of an edit; an unlinked recipe
+      // must keep a name.
+      const productId = "productId" in body ? Number(body.productId) || null : undefined;
+      if (productId === null && !clean(body.name, 80)) {
+        return NextResponse.json({ error: "A recipe that isn't linked to a dish needs a name." }, { status: 400 });
+      }
       try {
+        if (productId !== undefined) {
+          await sql`UPDATE recipes SET product_id = ${productId} WHERE id = ${id};`;
+        }
         await sql`
           UPDATE recipes SET
             name = ${clean(body.name, 80) || null},
@@ -132,7 +146,7 @@ export async function POST(request: Request) {
         `;
       } catch (error) {
         if (isDuplicate(error)) {
-          return NextResponse.json({ error: "That dish already has a recipe with that name." }, { status: 409 });
+          return NextResponse.json({ error: "There's already a recipe with that name for that dish." }, { status: 409 });
         }
         throw error;
       }
