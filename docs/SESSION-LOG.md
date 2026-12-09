@@ -50,3 +50,4 @@ Work log:
 - 2026-12-09: Added "Beef Empanadas · Filling" (linked to Chanukah item 304) in the production recipe book; method incomplete (only steps 1–2 were in the screenshot).
 - 2026-12-09: Added "Mini Muffin Platter · Cinnamon Crumb Muffins" (linked to dairy item 163) in the production recipe book; yield and method not yet supplied.
 - 2026-12-09: Deleted "Cinnamon Crumb Muffins" at Joe's request (a replacement is coming).
+- 2026-12-09: Added "Chewy Chocolate Chip Cookies" (unlinked, 100 cookies) in the production recipe book; method incomplete (steps 1–2 only).
