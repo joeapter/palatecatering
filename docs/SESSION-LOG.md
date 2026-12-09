@@ -35,3 +35,4 @@ Work log:
   The website itself was NOT changed.
 - 2026-12-07: Installed Node.js v26.14.0 (official build, checksum verified) at `~/Dev/.tools/node` on the
   borrowed Mac. Not yet on the shell PATH.
+- 2026-12-09: Prep sheet: all 8 Dips & Salads set to Joe's Dill Dip sizes (250 g ₪45 / 500 ml ₪80 / 1 Liter ₪150); their open questions cleared.
