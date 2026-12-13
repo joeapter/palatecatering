@@ -54,3 +54,9 @@ Work log:
 - 2026-12-09: Added "Mini Muffin Platter · Chocolate Chip Mini Muffins" (24 mini muffins, from allrecipes) replacing the deleted crumb muffins; method not yet supplied.
 - 2026-12-09: Added "Marinated Mushrooms · Dressing" (item 12) — no lemon juice, +2 tbsp sugar per Joe; method not yet supplied.
 - 2026-12-09: Added "Seed Cookies" (unlinked, 16 cookies, 180°C 12 min); chocolate chip amount unclear in original.
+- 2026-12-13: Prep sheet completed by Joe (all sizes and prices in). Reviewed it, then at Joe's request: deleted Marble Cake;
+  Potato Mushroom Fried Onion Kugel → ₪100 / ₪180 / ₪340; Potato & Caramelized Onion Soufflé English loaf → ₪120;
+  Honey Balsamic Spatchcock → whole chicken; Schnitzelonim and Cauliflower Popcorn noted "Non-gebrokts"; size wording
+  made consistent ("Half pan", "Full pan", "Whole chicken", "1 litre", "3 litres", "250 ml", dips 250 ml / 500 ml / 1 litre).
+  Questions answered by these edits were cleared; all other open questions left as is (Joe's choice). Price changes vs the
+  draft (meatballs ₪220/litre, Shepherd's Pie and Yapchik ₪220/₪440, Tongue ₪260/₪520) kept as entered. 77 dishes.
