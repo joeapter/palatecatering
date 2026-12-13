@@ -24,8 +24,12 @@ const MIN_DAYS_AHEAD = 2;
  * pulling their cutoff forward, but a custom date is created on demand, so it
  * has to be refused here. Inclusive, Israel dates.
  */
-const CLOSED_DATES: { from: string; to: string }[] = [
-  { from: "2026-09-29", to: "2026-10-10" },
+const CLOSED_DATES: { from: string; to: string; reason: string }[] = [
+  { from: "2026-09-29", to: "2026-10-10", reason: "We are closed for that date. Please choose a date after 10 October." },
+  // Pesach 5787. The kitchen delivers once, erev Pesach (its own window,
+  // 0034), and cooks nothing from the everyday menu over Yom Tov and Chol
+  // Hamoed — a weekday order in this stretch would be chametz-menu food.
+  { from: "2027-04-22", to: "2027-04-29", reason: "We are closed over Pesach. For erev Pesach, choose “Erev Pesach” under Shabbos & Yom Tov." },
 ];
 
 export async function POST(request: Request) {
@@ -71,11 +75,9 @@ export async function POST(request: Request) {
     }
 
     // ISO dates compare correctly as strings.
-    if (CLOSED_DATES.some((range) => day >= range.from && day <= range.to)) {
-      return NextResponse.json(
-        { error: "We are closed for that date. Please choose a date after 10 October." },
-        { status: 400 },
-      );
+    const closed = CLOSED_DATES.find((range) => day >= range.from && day <= range.to);
+    if (closed) {
+      return NextResponse.json({ error: closed.reason }, { status: 400 });
     }
 
     // A date that already has a window — a Shabbos, or another customer's

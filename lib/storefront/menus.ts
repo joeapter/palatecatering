@@ -17,10 +17,34 @@ export const MENUS: MenuTag[] = [
   { tag: "dairy", label: "Dairy" },
   { tag: "shavuos", label: "Shavuos" },
   { tag: "purim", label: "Purim" },
+  { tag: "pesach", label: "Pesach" },
 ];
 
 export const MENU_TAGS = MENUS.map((menu) => menu.tag);
 
 export function menuLabel(tag: string) {
   return MENUS.find((menu) => menu.tag === tag)?.label || tag;
+}
+
+/**
+ * Pesach is the one menu that does not mix.
+ *
+ * Any dish can otherwise be bought for any open date (migration 0027): erev
+ * Sukkos is also erev Shabbos, and the kitchen cooks both runs together. Pesach
+ * food is cooked in a kashered kitchen for one delivery, so a Pesach dish can
+ * only be ordered for a Pesach date, and a Pesach date only takes Pesach
+ * dishes — never a Shabbos kugel or a package from the everyday menu.
+ */
+export const PESACH_TAG = "pesach";
+
+export function isPesachDate(eventType: unknown) {
+  return eventType === PESACH_TAG;
+}
+
+/** The message for a dish that cannot go on the chosen date, or "" if it can. */
+export function pesachMismatch(pesachDate: boolean, pesachDish: boolean) {
+  if (pesachDate === pesachDish) return "";
+  return pesachDate
+    ? "Only dishes from the Pesach menu can be ordered for erev Pesach."
+    : "Pesach dishes can only be ordered for the erev Pesach delivery.";
 }

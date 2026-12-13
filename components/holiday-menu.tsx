@@ -12,7 +12,7 @@ import { useStorefront } from "./storefront-provider";
  */
 
 /** The small italic note under each section heading, as printed. */
-const SECTION_NOTES: Record<string, string> = {
+const DEFAULT_SECTION_NOTES: Record<string, string> = {
   Salatim: "500g containers",
   Soups: "1-litre containers",
   Fish: "Sold by side of salmon",
@@ -64,10 +64,13 @@ function PriceOption({
   product,
   variant,
   onAdd,
+  labelled,
 }: {
   product: StorefrontProduct;
   variant: ProductVariant;
-  onAdd: (product: StorefrontProduct, variant: ProductVariant, quantity: number) => void;
+  onAdd: (product: StorefrontProduct, variant: ProductVariant, quantity: number) => boolean;
+  /** Show the size under the price at every width, not only on a phone. */
+  labelled?: boolean;
 }) {
   const step = variant.quantityStep || 1;
   const minimum = variant.minimumQuantity || step;
@@ -75,12 +78,12 @@ function PriceOption({
   const [added, setAdded] = useState(false);
 
   return (
-    <div className="w-32">
+    <div className={labelled ? "w-26 sm:w-32" : "w-32"}>
       <p className="text-center display text-xl leading-none text-ink tabular-nums sm:text-2xl">
         <span className="mr-1 align-[0.1em] text-sm text-pomegranate">₪</span>
         {Number(variant.price).toFixed(0)}
       </p>
-      <p className="mt-1 text-center text-[10px] tracking-wide text-ink/45 uppercase sm:hidden">
+      <p className={`mt-1 text-center text-[10px] tracking-wide text-ink/45 uppercase ${labelled ? "" : "sm:hidden"}`}>
         {variant.label}
       </p>
 
@@ -119,7 +122,8 @@ function PriceOption({
       <button
         type="button"
         onClick={() => {
-          onAdd(product, variant, quantity);
+          // Not added when a date has to be chosen first; the chooser opens.
+          if (!onAdd(product, variant, quantity)) return;
           setAdded(true);
           setQuantity(minimum);
           setTimeout(() => setAdded(false), 1400);
@@ -132,18 +136,33 @@ function PriceOption({
   );
 }
 
-export function HolidayMenu({ categories }: { categories: StorefrontCategory[] }) {
+/**
+ * `columns` (the default) is the Rosh Hashanah layout: two pan sizes as
+ * headed, priced columns. `labelled` prints each dish's own sizes under its
+ * prices, for a menu like Pesach where one section mixes loaves, pans and
+ * pieces and no single pair of headings fits every row.
+ */
+export function HolidayMenu({
+  categories,
+  layout = "columns",
+  sectionNotes = DEFAULT_SECTION_NOTES,
+}: {
+  categories: StorefrontCategory[];
+  layout?: "columns" | "labelled";
+  sectionNotes?: Record<string, string>;
+}) {
   const { addProduct } = useStorefront();
+  const labelled = layout === "labelled";
 
   function add(product: StorefrontProduct, variant: ProductVariant, quantity: number) {
-    addProduct(product, variant, quantity);
+    return addProduct(product, variant, quantity);
   }
 
   return (
     <div className="space-y-16">
       {categories.map((category) => {
         // Two-size sections get priced columns, as on the printed menu.
-        const hasTwoSizes = category.products.some((product) => product.variants.length > 1);
+        const hasTwoSizes = !labelled && category.products.some((product) => product.variants.length > 1);
         const columnLabels = hasTwoSizes
           ? (() => {
               const sample = category.products.find((p) => p.variants.length > 1);
@@ -161,9 +180,9 @@ export function HolidayMenu({ categories }: { categories: StorefrontCategory[] }
                 >
                   {category.name}
                 </span>
-                {SECTION_NOTES[category.name] && (
+                {sectionNotes[category.name] && (
                   <span className="display text-base italic text-ink/55">
-                    {SECTION_NOTES[category.name]}
+                    {sectionNotes[category.name]}
                   </span>
                 )}
               </h2>
@@ -223,13 +242,15 @@ export function HolidayMenu({ categories }: { categories: StorefrontCategory[] }
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-start gap-2">
+                    {/* Three sizes fit a 375px phone at w-26 with the tighter gap. */}
+                    <div className={`flex shrink-0 items-start ${labelled ? "gap-1.5 sm:gap-2" : "gap-2"}`}>
                       {variants.map((variant) => (
                         <PriceOption
                           key={variant.label}
                           product={product}
                           variant={variant}
                           onAdd={add}
+                          labelled={labelled}
                         />
                       ))}
                       {/* Keeps single-size rows aligned with the two-column ones. */}

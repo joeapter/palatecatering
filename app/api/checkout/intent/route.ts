@@ -3,6 +3,7 @@ import { sql } from "@vercel/postgres";
 import Stripe from "stripe";
 import { getCurrentUser } from "@/lib/session";
 import { ensureStripeCustomer } from "@/lib/stripe/customer";
+import { isPesachDate, pesachMismatch, PESACH_TAG } from "@/lib/storefront/menus";
 
 /**
  * Prices and totals are decided here, from the database, and never from the
@@ -121,6 +122,9 @@ export async function POST(request: Request) {
     // mistake — refusing it lost a customer her whole basket over a container
     // of chummus. What still has to hold is that the dish is on sale and the
     // date is open, both checked below.
+    //
+    // Pesach is the exception: see `pesachMismatch`.
+    const pesachDate = isPesachDate(orderWindow.event_type);
 
     const pricedItems: PricedItem[] = [];
     let subtotalAgorot = 0;
@@ -131,6 +135,13 @@ export async function POST(request: Request) {
       // Packages are priced from the bundles table, never from the browser, and
       // an inactive bundle (one still awaiting price approval) cannot be bought.
       if (bundleId) {
+        // Packages are built from the everyday menu.
+        if (pesachDate) {
+          return NextResponse.json(
+            { error: pesachMismatch(true, false), code: "menu_mismatch" },
+            { status: 409 },
+          );
+        }
         if (!Number.isInteger(quantity) || quantity > ABSOLUTE_QUANTITY_CAP) {
           return NextResponse.json({ error: "Choose a valid package quantity." }, { status: 400 });
         }
@@ -168,7 +179,7 @@ export async function POST(request: Request) {
       const result = variantId
         ? await sql`
             SELECT p.id, p.title, pv.id AS variant_id, pv.label, pv.sold_by, pv.price,
-                   pv.minimum_quantity, pv.quantity_step, pv.maximum_quantity
+                   pv.minimum_quantity, pv.quantity_step, pv.maximum_quantity, p.menu_tags
             FROM products p
             JOIN product_variants pv ON pv.product_id = p.id
             WHERE p.id = ${productId} AND pv.id = ${variantId}
@@ -180,7 +191,7 @@ export async function POST(request: Request) {
                    COALESCE(NULLIF(p.sold_by, ''), 'Each') AS label,
                    p.sold_by, p.price,
                    1::numeric AS minimum_quantity, 1::numeric AS quantity_step,
-                   NULL::numeric AS maximum_quantity
+                   NULL::numeric AS maximum_quantity, p.menu_tags
             FROM products p
             WHERE p.id = ${productId} AND p.active = true
             LIMIT 1;
@@ -190,6 +201,15 @@ export async function POST(request: Request) {
       if (!row) {
         return NextResponse.json(
           { error: "An item in your cart is no longer available." },
+          { status: 409 },
+        );
+      }
+
+      const pesachDish = Array.isArray(row.menu_tags) && row.menu_tags.includes(PESACH_TAG);
+      const mismatch = pesachMismatch(pesachDate, pesachDish);
+      if (mismatch) {
+        return NextResponse.json(
+          { error: `${row.title}: ${mismatch}`, code: "menu_mismatch" },
           { status: 409 },
         );
       }

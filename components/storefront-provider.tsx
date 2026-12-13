@@ -5,11 +5,12 @@ import Link from "next/link";
 import type { ProductVariant, StorefrontProduct } from "@/lib/storefront/types";
 import { useOverlay } from "@/lib/hooks/use-overlay";
 import { trackAddToCart } from "@/lib/analytics";
+import { isPesachDate, pesachMismatch, PESACH_TAG } from "@/lib/storefront/menus";
 
-export type OrderWindow = { id: number | string; name: string; event_date: string; cutoff_at: string };
+export type OrderWindow = { id: number | string; name: string; event_date: string; cutoff_at: string; event_type?: string };
 export type DeliveryZone = { id: number | string; name: string; fee: number; minimum_order: number; free_delivery_threshold?: number | null };
 export type OrderContextValue = { orderWindow: OrderWindow; fulfillment: "pickup" | "delivery"; deliveryZone?: DeliveryZone };
-export type CartLine = { key: string; kind?: "product" | "bundle"; bundleId?: number; productId?: number | string; variantId?: number; title: string; image: string; variantLabel: string; unitLabel: string; unitPrice: number; quantity: number; quantityStep: number };
+export type CartLine = { key: string; kind?: "product" | "bundle"; bundleId?: number; productId?: number | string; variantId?: number; title: string; image: string; variantLabel: string; unitLabel: string; unitPrice: number; quantity: number; quantityStep: number; pesach?: boolean };
 /** Minimal shape the cart needs from a bundle; avoids importing the server type. */
 export type CartBundle = { id: number; name: string; slug: string; image: string; price: number; serves: string };
 
@@ -19,7 +20,8 @@ type StorefrontState = {
   /** Why the saved date was dropped, shown at the top of the chooser. Empty when nothing was dropped. */
   contextNotice: string;
   clearCart: () => void;
-  addProduct: (product: StorefrontProduct, variant: ProductVariant, quantity: number) => void;
+  /** False when the dish was not added because a date had to be chosen first. */
+  addProduct: (product: StorefrontProduct, variant: ProductVariant, quantity: number) => boolean;
   addBundle: (bundle: CartBundle, quantity: number) => void;
   /** Used by reorder, which rebuilds the whole cart from a past order. */
   replaceCart: (lines: CartLine[]) => void;
@@ -29,6 +31,12 @@ type StorefrontState = {
 type AddedNotice = { id: number; title: string; detail: string; image: string; quantity: number };
 
 const StorefrontContext = createContext<StorefrontState | null>(null);
+
+/** A basket line that cannot be ordered for the chosen date (the Pesach rule). */
+export function lineMismatch(line: CartLine, orderWindow?: OrderWindow) {
+  if (!orderWindow) return "";
+  return pesachMismatch(isPesachDate(orderWindow.event_type), line.kind !== "bundle" && Boolean(line.pesach));
+}
 const STORAGE_KEY = "palate-storefront-v2";
 
 export function useStorefront() { const value = useContext(StorefrontContext); if (!value) throw new Error("useStorefront must be used inside StorefrontProvider"); return value; }
@@ -37,6 +45,25 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
   const [cart, setCart] = useState<CartLine[]>([]); const [orderContext, setOrderContext] = useState<OrderContextValue | null>(null);
   const [cartOpen, setCartOpen] = useState(false); const [chooserOpen, setChooserOpen] = useState(false); const [hydrated, setHydrated] = useState(false);
   const [contextNotice, setContextNotice] = useState("");
+  /** Which kind of date the chooser should start on, when a dish asked for one. */
+  const [chooserPrefers, setChooserPrefers] = useState<"pesach" | "other" | null>(null);
+  /**
+   * A dish that does not fit the chosen date (or no date yet) opens the date
+   * chooser, set to the kind of date the dish needs, instead of adding it.
+   */
+  function needsDate(pesachDish: boolean): boolean {
+    if (!orderContext) {
+      setChooserPrefers(pesachDish ? "pesach" : null);
+      setChooserOpen(true);
+      return true;
+    }
+    const mismatch = pesachMismatch(isPesachDate(orderContext.orderWindow.event_type), pesachDish);
+    if (!mismatch) return false;
+    setContextNotice(mismatch);
+    setChooserPrefers(pesachDish ? "pesach" : "other");
+    setChooserOpen(true);
+    return true;
+  }
   useEffect(() => { queueMicrotask(() => { try { const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); if (Array.isArray(saved.cart)) setCart(saved.cart); if (saved.orderContext) setOrderContext(saved.orderContext); } catch {} setHydrated(true); }); }, []);
   useEffect(() => { if (hydrated) localStorage.setItem(STORAGE_KEY, JSON.stringify({ cart, orderContext })); }, [cart, orderContext, hydrated]);
 
@@ -118,14 +145,16 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => () => { if (addedTimer.current) clearTimeout(addedTimer.current); }, []);
 
   function addProduct(product: StorefrontProduct, variant: ProductVariant, quantity: number) {
-    if (!orderContext) { setChooserOpen(true); return; }
+    const pesach = Boolean(product.menuTags?.includes(PESACH_TAG));
+    if (needsDate(pesach)) return false;
     const key = `${product.id}:${variant.id ?? variant.label}`;
-    setCart((lines) => { const existing = lines.find((line) => line.key === key); return existing ? lines.map((line) => line.key === key ? { ...line, quantity: line.quantity + quantity } : line) : [...lines, { key, productId: product.id, variantId: variant.id, title: product.title, image: product.image, variantLabel: variant.label, unitLabel: variant.unitLabel, unitPrice: variant.price, quantity, quantityStep: variant.quantityStep }]; });
+    setCart((lines) => { const existing = lines.find((line) => line.key === key); return existing ? lines.map((line) => line.key === key ? { ...line, quantity: line.quantity + quantity } : line) : [...lines, { key, productId: product.id, variantId: variant.id, title: product.title, image: product.image, variantLabel: variant.label, unitLabel: variant.unitLabel, unitPrice: variant.price, quantity, quantityStep: variant.quantityStep, ...(pesach ? { pesach } : {}) }]; });
     trackAddToCart({ id: product.id, title: product.title, price: variant.price, quantity, variant: variant.label });
     announce({ title: product.title, detail: variant.label, image: product.image, quantity });
+    return true;
   }
   function addBundle(bundle: CartBundle, quantity: number) {
-    if (!orderContext) { setChooserOpen(true); return; }
+    if (needsDate(false)) return;
     // Namespaced so a bundle id can never collide with a product id.
     const key = `bundle:${bundle.id}`;
     setCart((lines) => { const existing = lines.find((line) => line.key === key); return existing ? lines.map((line) => line.key === key ? { ...line, quantity: line.quantity + quantity } : line) : [...lines, { key, kind: "bundle" as const, bundleId: bundle.id, title: bundle.name, image: bundle.image, variantLabel: bundle.serves || "Package", unitLabel: "Package", unitPrice: bundle.price, quantity, quantityStep: 1 }]; });
@@ -135,7 +164,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
   function setQuantity(key: string, quantity: number) { setCart((lines) => lines.map((line) => line.key === key ? { ...line, quantity: Math.max(line.quantityStep, quantity) } : line)); }
   function removeLine(key: string) { setCart((lines) => lines.filter((line) => line.key !== key)); }
   const value = { cart, orderContext, cartOpen, setCartOpen, openOrderChooser: () => setChooserOpen(true), contextNotice, clearCart: () => setCart([]), addProduct, addBundle, replaceCart: (lines: CartLine[]) => setCart(lines), setQuantity, removeLine };
-  return <StorefrontContext.Provider value={value}>{children}<OrderChooser open={chooserOpen} current={orderContext} notice={contextNotice} onClose={() => setChooserOpen(false)} onSave={(selection) => { setOrderContext(selection); setContextNotice(""); setChooserOpen(false); }} /><AddedToast notice={added} cartCount={cart.reduce((sum, line) => sum + line.quantity, 0)} onClose={dismissAdded} onViewCart={() => { dismissAdded(); setCartOpen(true); }} /><CartDrawer /></StorefrontContext.Provider>;
+  return <StorefrontContext.Provider value={value}>{children}<OrderChooser open={chooserOpen} current={orderContext} notice={contextNotice} prefers={chooserPrefers} onClose={() => { setChooserOpen(false); setChooserPrefers(null); }} onSave={(selection) => { setOrderContext(selection); setContextNotice(""); setChooserOpen(false); setChooserPrefers(null); }} /><AddedToast notice={added} cartCount={cart.reduce((sum, line) => sum + line.quantity, 0)} onClose={dismissAdded} onViewCart={() => { dismissAdded(); setCartOpen(true); }} /><CartDrawer /></StorefrontContext.Provider>;
 }
 
 /**
@@ -145,7 +174,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
  * short screen — the dialog previously had no scroll at all and could push its
  * own confirm button off the bottom.
  */
-function OrderChooser({ open, current, notice, onClose, onSave }: { open: boolean; current: OrderContextValue | null; notice?: string; onClose: () => void; onSave: (value: OrderContextValue) => void }) {
+function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { open: boolean; current: OrderContextValue | null; notice?: string; prefers?: "pesach" | "other" | null; onClose: () => void; onSave: (value: OrderContextValue) => void }) {
   const [windows, setWindows] = useState<OrderWindow[]>([]); const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [windowId, setWindowId] = useState(""); const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup"); const [zoneId, setZoneId] = useState("");
   // Starts true and is only ever cleared once a fetch lands. Reopening the
@@ -181,11 +210,19 @@ function OrderChooser({ open, current, notice, onClose, onSave }: { open: boolea
       // ordering" disabled, and on iOS fires no change event when the customer
       // picks the first item — so this week's date became genuinely unpickable
       // for anyone holding a closed window. Fall back to the first real option.
-      const match = offered.find((item) => String(item.id) === String(saved));
+      // A Pesach dish asks for the Pesach date; an everyday dish added while
+      // holding the Pesach date asks for the first date that is not Pesach.
+      const preferred = prefers === "pesach"
+        ? list.find((item) => isPesachDate(item.event_type))
+        : prefers === "other"
+          ? list.find((item) => !isPesachDate(item.event_type))
+          : undefined;
+      const match = preferred ?? offered.find((item) => String(item.id) === String(saved));
       setWindowId(String(match?.id ?? offered[0]?.id ?? ""));
+      if (preferred) setMode("menu");
       // Reopening the chooser on a weekday order returns to that tab, with
       // the date they already picked, rather than to the Shabbos list.
-      if (held && !list.some((item) => String(item.id) === String(held.id))) {
+      if (!preferred && held && !list.some((item) => String(item.id) === String(held.id))) {
         setMode("weekday"); setWeekdayWindow(held); setCustomDate(held.event_date.slice(0, 10));
       }
 
@@ -198,7 +235,7 @@ function OrderChooser({ open, current, notice, onClose, onSave }: { open: boolea
       // Leave whatever is on screen; the customer can close and retry.
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, current]);
+  }, [open, current, prefers]);
   if (!open) return null;
   const menuWindows = windows.filter((item) => String(item.id) !== String(weekdayWindow?.id));
   const selectedWindow = mode === "weekday" ? weekdayWindow ?? undefined : menuWindows.find((item) => String(item.id) === windowId) ?? menuWindows[0];
@@ -346,7 +383,10 @@ function AddedToast({ notice, cartCount, onClose, onViewCart }: { notice: AddedN
 }
 
 function CartDrawer() {
-  const { cart, cartOpen, setCartOpen, orderContext, setQuantity, removeLine } = useStorefront();
+  const { cart, cartOpen, setCartOpen, orderContext, setQuantity, removeLine, openOrderChooser } = useStorefront();
+  // Lines the chosen date cannot take (the Pesach rule). Checkout waits until
+  // they are removed or the date is changed, rather than failing at payment.
+  const blocked = cart.filter((line) => lineMismatch(line, orderContext?.orderWindow));
   const close = useCallback(() => setCartOpen(false), [setCartOpen]);
   useOverlay(cartOpen, close);
   const subtotal = cart.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0); const zone = orderContext?.deliveryZone; const delivery = orderContext?.fulfillment === "delivery" && zone && (!zone.free_delivery_threshold || subtotal < Number(zone.free_delivery_threshold)) ? Number(zone.fee) : 0; const threshold = zone?.free_delivery_threshold ? Number(zone.free_delivery_threshold) : 0; const progress = threshold ? Math.min(100, subtotal / threshold * 100) : 100;
@@ -367,6 +407,15 @@ function CartDrawer() {
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6">
+          {blocked.length > 0 && (
+            <div className="mt-4 rounded-xl border border-clay/30 bg-clay/10 px-4 py-3 text-sm leading-6 text-ink">
+              <p className="font-semibold">{lineMismatch(blocked[0], orderContext?.orderWindow)}</p>
+              <p className="mt-1 text-ink/70">
+                Remove the {blocked.length === 1 ? "marked item" : `${blocked.length} marked items`} or{" "}
+                <button type="button" onClick={() => { close(); openOrderChooser(); }} className="focus-ring font-semibold underline">change the date</button>.
+              </p>
+            </div>
+          )}
           {cart.length === 0 ? (
             <div className="py-14 text-center">
               <p className="text-sm text-ink/60">Your cart is empty.</p>
@@ -383,6 +432,9 @@ function CartDrawer() {
                   <div className="min-w-0">
                     <p className="truncate font-bold">{line.title}</p>
                     <p className="text-xs text-ink/55">{line.variantLabel}</p>
+                    {blocked.includes(line) && (
+                      <p className="mt-1 text-xs font-semibold text-clay">Not available for {orderContext?.orderWindow.name}</p>
+                    )}
                   </div>
                   <p className="shrink-0 font-bold tabular-nums">₪{(line.unitPrice * line.quantity).toFixed(2)}</p>
                 </div>
@@ -411,7 +463,7 @@ function CartDrawer() {
           <div className="flex justify-between text-sm"><span>Subtotal</span><b className="tabular-nums">₪{subtotal.toFixed(2)}</b></div>
           {orderContext?.fulfillment === "delivery" && <div className="mt-2 flex justify-between text-sm"><span>Delivery</span><b className="tabular-nums">{delivery ? `₪${delivery.toFixed(2)}` : "Free"}</b></div>}
           <div className="mt-3 flex justify-between border-t border-ink/10 pt-3 text-lg"><b>Total</b><b className="tabular-nums">₪{(subtotal + delivery).toFixed(2)}</b></div>
-          <Link href="/checkout" onClick={close} className={`focus-ring mt-4 block rounded-full bg-ink px-6 py-4 text-center text-sm font-bold text-white ${cart.length ? "" : "pointer-events-none opacity-40"}`}>Checkout</Link>
+          <Link href="/checkout" onClick={close} aria-disabled={!cart.length || blocked.length > 0} className={`focus-ring mt-4 block rounded-full bg-ink px-6 py-4 text-center text-sm font-bold text-white ${cart.length && !blocked.length ? "" : "pointer-events-none opacity-40"}`}>Checkout</Link>
         </div>
       </aside>
     </div>

@@ -13,7 +13,7 @@ export async function getHolidayMenu(tag: string): Promise<StorefrontCategory[]>
   try {
     const { rows } = await sql`
       SELECT p.id, p.category, p.title, p.description, p.price, p.sold_by, p.image_url,
-             p.slug AS product_slug, p.badge, p.serves,
+             p.slug AS product_slug, p.badge, p.serves, p.menu_tags,
              c.slug AS category_slug, c.description AS category_description, c.hero_image_url,
              COALESCE(
                (SELECT jsonb_agg(jsonb_build_object(
@@ -61,6 +61,7 @@ export async function getHolidayMenu(tag: string): Promise<StorefrontCategory[]>
         image: row.image_url || "",
         badge: row.badge || undefined,
         serves: row.serves || undefined,
+        menuTags: Array.isArray(row.menu_tags) ? row.menu_tags : [],
         variants: variants.map((raw: Record<string, unknown>) => ({
           id: raw.id ? Number(raw.id) : undefined,
           label: String(raw.label || raw.soldBy || "Each"),
