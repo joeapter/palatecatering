@@ -60,3 +60,9 @@ Work log:
   made consistent ("Half pan", "Full pan", "Whole chicken", "1 litre", "3 litres", "250 ml", dips 250 ml / 500 ml / 1 litre).
   Questions answered by these edits were cleared; all other open questions left as is (Joe's choice). Price changes vs the
   draft (meatballs ₪220/litre, Shepherd's Pie and Yapchik ₪220/₪440, Tongue ₪260/₪520) kept as entered. 77 dishes.
+- 2026-12-13: **Pesach menu live** at /holidays/pesach (commit `ab5a192`). Migration `0034_pesach_menu.sql` **applied to
+  production**: 77 dishes / 134 sizes from the prep sheet, tagged `pesach`, text only. One delivery: "Erev Pesach · Apr 21"
+  (window 67), orders close Sun 18 April 23:59 (my default; change in admin). Pesach dishes can only be ordered for the
+  Pesach date and the Pesach date only takes Pesach dishes (checkout enforces; basket flags it). Shabbos · Apr 23
+  (Chol Hamoed) switched off; weekday dates 22–29 April refused. Home slide moved from Chanukah to Pesach.
+  Next: the page-turning booklet + PDF, linking to /holidays/pesach.
