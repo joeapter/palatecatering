@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PrintLink, useInstalledApp } from "@/components/print-link";
+import { PesachDeliveryOptions } from "@/components/pesach-delivery-options";
+import { pesachFeeAgorot, type PesachDelivery, validDelivery } from "@/lib/storefront/pesach-delivery";
 import { MENUS } from "@/lib/storefront/menus";
 
 type Variant = { id: number; label: string; price: number };
@@ -29,6 +31,7 @@ export type ExistingOrder = {
   orderNumber: number;
   customer: { name: string; phone: string; email: string; address: string };
   orderWindowId: string;
+  pesachDelivery?: PesachDelivery;
   paymentMethod: string;
   notes: string;
   status: string;
@@ -156,7 +159,11 @@ export function ManualOrder({ windows, existing }: { windows: OrderWindow[]; exi
   const loadingMenu = catalog.menu !== menu;
   const products = useMemo(() => (loadingMenu ? [] : catalog.products), [loadingMenu, catalog.products]);
 
-  const total = useMemo(() => rows.reduce((sum, row) => sum + row.unitPrice * row.quantity, 0), [rows]);
+  const [delivery, setDelivery] = useState<PesachDelivery | null>(existing?.pesachDelivery ?? null);
+  const pesach = windows.find(w => String(w.id) === windowId)?.eventType === "pesach";
+  const subtotal = useMemo(() => rows.reduce((sum, row) => sum + row.unitPrice * row.quantity, 0), [rows]);
+  const fee = pesach && delivery ? pesachFeeAgorot(Math.round(subtotal * 100), delivery) / 100 : 0;
+  const total = subtotal + fee;
 
   // Typing "brisk" should find the brisket wherever it sits in the menu, which
   // a long dropdown of a hundred dishes cannot do on a phone.
@@ -204,6 +211,7 @@ export function ManualOrder({ windows, existing }: { windows: OrderWindow[]; exi
   }
 
   async function save() {
+    if (pesach && delivery && !validDelivery(delivery)) return setError("Choose the requested date.");
     setBusy(true); setError("");
     try {
       const response = await fetch("/api/admin/manual-order", {
@@ -215,6 +223,7 @@ export function ManualOrder({ windows, existing }: { windows: OrderWindow[]; exi
           customerName: customer.name, customerEmail: customer.email,
           customerPhone: customer.phone, customerAddress: customer.address,
           orderWindowId: windowId ? Number(windowId) : null,
+          pesachDelivery: pesach ? delivery : undefined,
           paymentMethod, notes,
           lines: rows.map((row) => ({
             productId: row.productId, variantId: row.variantId,
@@ -421,6 +430,15 @@ export function ManualOrder({ windows, existing }: { windows: OrderWindow[]; exi
             {windows.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select>
         </label>
+        {pesach && <>
+          <label className="mt-4 block text-sm font-bold">Fulfilment
+            <select className="ml-3 rounded-lg border p-2" value={delivery ? "delivery" : "pickup"}
+              onChange={e => setDelivery(e.target.value === "pickup" ? null : { kind: "standard" })}>
+              <option value="pickup">Pickup · free</option><option value="delivery">Delivery</option>
+            </select>
+          </label>
+          {delivery && <PesachDeliveryOptions option={delivery} setOption={setDelivery} />}
+        </>}
       </section>
 
       <section className="rounded-2xl border border-ink/10 bg-white p-4 sm:p-5">
@@ -542,6 +560,7 @@ export function ManualOrder({ windows, existing }: { windows: OrderWindow[]; exi
           </ul>
         )}
 
+        {pesach && delivery && <p className="mt-4 text-sm">Pesach delivery · ₪{fee.toFixed(2)}</p>}
         <p className="mt-4 flex justify-between border-t border-ink/10 pt-3 text-lg font-bold">
           <span>Total</span><span className="tabular-nums">₪{total.toFixed(2)}</span>
         </p>

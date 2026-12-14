@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useStorefront } from "./storefront-provider";
+import { orderLabel, useStorefront } from "./storefront-provider";
 
 const CART_ID_KEY = "palate-cart-id";
 
@@ -50,7 +50,7 @@ export function CartRecovery() {
 
     // Skip identical repeats — remounts and route changes would otherwise
     // re-send the same cart on every navigation.
-    const fingerprint = JSON.stringify({ items, w: orderContext?.orderWindow.id, f: orderContext?.fulfillment });
+    const fingerprint = JSON.stringify({ items, w: orderContext?.orderWindow.id, f: orderContext?.fulfillment, delivery: orderContext?.pesachDelivery });
     if (fingerprint === lastSent.current) return;
 
     if (timer.current) window.clearTimeout(timer.current);
@@ -60,7 +60,7 @@ export function CartRecovery() {
         cartId: id,
         items,
         orderWindowId: orderContext?.orderWindow.id,
-        windowLabel: orderContext?.orderWindow.name,
+        windowLabel: orderContext ? orderLabel(orderContext) : undefined,
         fulfillment: orderContext?.fulfillment,
         pageUrl: window.location.pathname,
       };

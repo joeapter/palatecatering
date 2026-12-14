@@ -579,6 +579,7 @@ module.exports = async (req, res) => {
     allergies = '',
     notes = '',
     deliveryNotes = '',
+    pesachDelivery = null,
     emailBody = '',
     htmlBody = '',
     pdfDataUrl = '',
@@ -649,7 +650,7 @@ module.exports = async (req, res) => {
         -- the admin cannot tell which Shabbos an order belongs to, so its
         -- per-window counts and revenue read zero; without the account, a
         -- customer's history only matched on the email they happened to type.
-        order_window_id, user_id
+        order_window_id, user_id, pesach_delivery
       ) VALUES (
         ${normalizedCustomer?.name || ''},
         ${normalizedCustomer?.email || userEmailFromToken || ''},
@@ -663,7 +664,8 @@ module.exports = async (req, res) => {
         ${htmlBody || ''},
         'new',
         ${Number(orderWindowId) || null},
-        ${Number(userId) || null}
+        ${Number(userId) || null},
+        ${pesachDelivery ? JSON.stringify(pesachDelivery) : null}::jsonb
       )
       RETURNING id, order_number
     `;

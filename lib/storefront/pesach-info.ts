@@ -1,4 +1,6 @@
-export type Topic = { heading: string; body: string };
+import { CANCELLATIONS, PESACH_RATES } from "./pesach-delivery";
+
+export type Topic = { heading: string; body: string; kashrusLink?: boolean };
 
 export const PESACH_INFO_KEY = "pesach_2027_information";
 export const MAX_TOPICS = 30;
@@ -48,7 +50,7 @@ export function informationPages(topics: Topic[]) {
     const size = height(topic);
     if (size > remaining) {
       pages.push([]);
-      remaining = 22;
+      remaining = 29;
     }
     pages[pages.length - 1].push(topic);
     remaining -= size;
@@ -59,6 +61,13 @@ export function informationPages(topics: Topic[]) {
 export function pesachInformation(delivery: string | null, closes: string | null, extra: Topic[]) {
   const topics: Topic[] = [];
   if (closes) topics.push({ heading: "Ordering", body: `Order by ${closes}. Order online or contact us by phone or WhatsApp on 058‑728‑0062.` });
-  if (delivery) topics.push({ heading: "Delivery", body: `Deliveries start ${delivery}. If you need a later date, request it in the delivery notes at checkout. We’ll confirm it with you.` });
+  if (delivery) topics.push({ heading: "Delivery & pickup", body: `Deliveries start ${delivery}.\n${PESACH_RATES}\nPickup in Beit Shemesh is free.` });
+  topics.push(
+    { heading: "Scheduling", body: "Select a delivery option when ordering. We’ll confirm your requested date. For both pre-Pesach and Chol Hamoed delivery, place two separate orders." },
+    { heading: "Cancellations", body: CANCELLATIONS },
+    { heading: "Fresh-frozen food", body: "Our dishes are fresh-frozen, with some exceptions. Please ask us about individual dishes before ordering." },
+    { heading: "Kashrus", body: "Palate is under Rabbi Lewin’s Mehadrin supervision. For Pesach-specific questions, please contact us.", kashrusLink: true },
+    { heading: "Allergies & ingredients", body: "Our kitchen handles nuts and other allergens. If you have an allergy or avoid garlic, call us before ordering. We cannot guarantee an allergen-free environment." },
+  );
   return [...topics, ...extra];
 }

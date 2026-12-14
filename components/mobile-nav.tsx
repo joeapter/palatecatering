@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useOverlay } from "@/lib/hooks/use-overlay";
-import { useStorefront } from "./storefront-provider";
+import { orderLabel, useStorefront } from "./storefront-provider";
 
 export type NavLink = { label: string; href: string };
 export type NavGroup = { label: string; href: string; links: NavLink[] };
@@ -42,11 +42,11 @@ export function MobileNav({
   const close = useCallback(() => setOpen(false), []);
   useOverlay(open, close);
 
-  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => { queueMicrotask(() => setMounted(true)); }, []);
 
   // A tap that navigates has to dismiss the sheet, or the reader arrives at the
   // new page with the menu still covering it.
-  useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => { queueMicrotask(close); }, [pathname, close]);
 
   const whatsapp = `https://wa.me/${phone.replace(/[^0-9]/g, "")}`;
 
@@ -100,7 +100,7 @@ export function MobileNav({
                 {orderContext ? "Ordering for" : "Start here"}
               </span>
               <span className="mt-1 flex items-center justify-between gap-3 text-sm font-bold">
-                {orderContext ? orderContext.orderWindow.name : "Choose your date & delivery"}
+                {orderContext ? orderLabel(orderContext) : "Choose your date & delivery"}
                 <span aria-hidden="true">›</span>
               </span>
             </button>

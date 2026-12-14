@@ -61,13 +61,17 @@ export async function POST(request: Request) {
     }
     if (action === "importPalate") {
       const ids = Array.isArray(body.orderIds) ? body.orderIds.map(Number).filter(Boolean) : []; if (!ids.length) return NextResponse.json({ error: "Select orders to import." }, { status: 400 });
-      const result = await sql.query(`SELECT o.id, o.order_number, o.customer_name, COALESCE(ow.event_date,o.created_at::date)::text event_date, o.shabbos_label, o.allergies, o.items FROM orders o LEFT JOIN order_windows ow ON ow.id=o.order_window_id WHERE o.id=ANY($1::int[]) AND COALESCE(o.is_deleted,false)=false`, [ids]);
+      const result = await sql.query(`SELECT o.id, o.order_number, o.customer_name, CASE o.pesach_delivery->>'kind'
+               WHEN 'specific' THEN o.pesach_delivery->>'date'
+               WHEN 'chol-hamoed' THEN NULL
+               ELSE COALESCE(ow.event_date, o.created_at::date)::text
+             END AS event_date, o.shabbos_label, o.pesach_delivery, o.allergies, o.items FROM orders o LEFT JOIN order_windows ow ON ow.id=o.order_window_id WHERE o.id=ANY($1::int[]) AND COALESCE(o.is_deleted,false)=false`, [ids]);
       let imported=0;
       for (const order of result.rows) for (const [index,item] of (Array.isArray(order.items) ? order.items : []).entries()) {
         // The note written against the dish comes first, then the order-wide
         // allergy note: the cook reads what applies to this pan before what
         // applies to the whole order.
-        const notes=[item.note||item.notes||"",order.allergies||""].map((part:string)=>String(part).trim()).filter(Boolean).join(" · ");
+        const notes=[item.note||item.notes||"",order.allergies||"",order.pesach_delivery ? order.shabbos_label : ""].map((part:string)=>String(part).trim()).filter(Boolean).join(" · ");
         const insert=await sql.query(`INSERT INTO cook_items (source_type,source_order_id,source_line_key,source_order_label,customer_name,event_date,item_name,sold_by,quantity,notes) VALUES ('palate',$1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (source_type,source_order_id,source_line_key) DO NOTHING`, [String(order.id),String(index),`#${order.order_number}`,order.customer_name||"",order.event_date,item.title||item.item||"Item",item.soldBy||item.sold_by||"",Number(item.quantity??item.qty??1)||1,notes]); imported += insert.rowCount || 0; }
       return NextResponse.json({ ok:true, imported });
     }

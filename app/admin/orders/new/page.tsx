@@ -13,9 +13,12 @@ export default async function NewOrderPage() {
   let windows: { id: number; name: string; eventType: string | null }[] = [];
   try {
     const { rows } = await sql`
-      SELECT id, name, event_type FROM order_windows
-      WHERE active = true AND cutoff_at > now() - interval '7 days'
-      ORDER BY event_date ASC LIMIT 12;
+      SELECT id, name, event_type FROM (
+        SELECT id, name, event_type, event_date, row_number() OVER (ORDER BY event_date, id) AS position
+        FROM order_windows WHERE active = true AND cutoff_at > now() - interval '7 days'
+      ) upcoming
+      WHERE position <= 12 OR event_type = 'pesach'
+      ORDER BY event_date, id;
     `;
     windows = rows.map((row) => ({ id: row.id, name: row.name, eventType: row.event_type ?? null }));
   } catch {

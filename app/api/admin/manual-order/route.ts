@@ -1,3 +1,4 @@
+import { deliveryRecord, pesachDeliveryLabel, validDelivery, REQUEST_DATES, type PesachDelivery } from "@/lib/storefront/pesach-delivery";
 import { NextResponse } from "next/server";
 import { sql } from "@vercel/postgres";
 import Stripe from "stripe";
@@ -71,11 +72,33 @@ async function priceLines(lines: Line[]): Promise<{ priced: PricedItem[] } | { e
   return { priced };
 }
 
-/** The window's own name, so a printed sheet says which week it is for. */
-async function labelForWindow(given: string, windowId: number | null) {
-  if (given || !windowId) return given;
-  const { rows } = await sql`SELECT name FROM order_windows WHERE id = ${windowId} LIMIT 1;`;
-  return String(rows[0]?.name || "");
+// Reprice on both creation and edit, including when the food subtotal crosses ₪3,500.
+async function priceOrder(body: Record<string, unknown>, priced: PricedItem[]) {
+  const subtotal = priced.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const windowId = Number(body.orderWindowId) || null;
+  const window = windowId
+    ? (await sql`SELECT name, event_type FROM order_windows WHERE id = ${windowId} LIMIT 1`).rows[0]
+    : undefined;
+  const label = clean(body.windowLabel, 160) || String(window?.name || "");
+  if (window?.event_type !== "pesach") {
+    if (body.pesachDelivery != null) return { error: "Choose a Pesach order window for Pesach delivery." };
+    return { total: subtotal, windowId, windowLabel: label, record: null };
+  }
+
+  let option = body.pesachDelivery;
+  // Recovered baskets carry the exact storefront label. Never turn an
+  // unrecognised delivery into a free pickup.
+  if (option === undefined && body.recoveredDelivery) {
+    const choices: PesachDelivery[] = [{ kind: "standard" }, { kind: "chol-hamoed" },
+      ...REQUEST_DATES.map(date => ({ kind: "specific" as const, date }))];
+    option = choices.find(choice => label === `Pesach · ${pesachDeliveryLabel(choice)}`);
+    if (!option) return { error: "Confirm the Pesach delivery option and enter this order manually." };
+  }
+  if (option == null) return { total: subtotal, windowId, windowLabel: "Pesach · Pickup in Beit Shemesh", record: null };
+  if (!validDelivery(option)) return { error: "Choose a valid Pesach delivery option and date." };
+  const record = deliveryRecord(option, Math.round(subtotal * 100));
+  const windowLabel = `Pesach · ${pesachDeliveryLabel(option)} · Delivery · ${record.fee} ILS`;
+  return { total: subtotal + record.fee, windowId, windowLabel, record: JSON.stringify(record) };
 }
 
 export async function POST(request: Request) {
@@ -117,10 +140,9 @@ async function createOrder(body: Record<string, unknown>) {
   const priced = result.priced;
 
   if (!priced.length) return NextResponse.json({ error: "Add at least one item." }, { status: 400 });
-  const total = priced.reduce((sum, item) => sum + item.price * item.quantity, 0);
-
-  const windowId = Number(body.orderWindowId) || null;
-  const windowLabel = await labelForWindow(clean(body.windowLabel, 160), windowId);
+  const quote = await priceOrder(body, priced);
+  if ("error" in quote) return NextResponse.json({ error: quote.error }, { status: 400 });
+  const { total, windowId, windowLabel, record } = quote;
 
   // Paid manual orders go straight into the kitchen flow; unpaid ones wait,
   // so an unpaid order is never cooked by accident.
@@ -130,13 +152,13 @@ async function createOrder(body: Record<string, unknown>) {
     INSERT INTO orders (
       customer_name, customer_email, customer_phone, customer_address,
       shabbos_label, allergies, total, items, status,
-      order_window_id, payment_method, is_manual, created_by
+      order_window_id, payment_method, is_manual, created_by, pesach_delivery
     ) VALUES (
       ${clean(body.customerName, 160)}, ${clean(body.customerEmail, 200)},
       ${clean(body.customerPhone, 60)}, ${clean(body.customerAddress, 400)},
       ${windowLabel}, ${clean(body.notes, 1000)},
       ${total.toFixed(2)}, ${JSON.stringify(priced)}::jsonb, ${status},
-      ${windowId}, ${paymentMethod}, true, 'admin'
+      ${windowId}, ${paymentMethod}, true, 'admin', ${record}::jsonb
     )
     RETURNING id, order_number;
   `;
@@ -169,7 +191,7 @@ async function fromCart(body: Record<string, unknown>) {
 
   const { rows } = await sql`
     SELECT id, customer_name, customer_email, customer_phone, customer_address,
-           items, notes, allergies, order_id, order_window_id, shabbos_label
+           items, notes, allergies, order_id, order_window_id, shabbos_label, delivery_type
     FROM abandoned_carts
     WHERE id = ${cartId}
     LIMIT 1;
@@ -229,6 +251,7 @@ async function fromCart(body: Record<string, unknown>) {
     notes: body.notes ?? cart.notes ?? cart.allergies,
     orderWindowId: body.orderWindowId ?? cart.order_window_id,
     windowLabel: body.windowLabel ?? cart.shabbos_label,
+    recoveredDelivery: cart.delivery_type === "delivery",
   });
 
   if (created.status !== 200) return created;
@@ -270,7 +293,7 @@ async function update(body: Record<string, unknown>) {
   if (!id) return NextResponse.json({ error: "Unknown order." }, { status: 400 });
 
   const existing = await sql`
-    SELECT id, order_number, total, status, payment_method, is_manual,
+    SELECT id, order_number, total, status, payment_method, is_manual, pesach_delivery,
            pending_payment_link, pending_payment_url
     FROM orders
     WHERE id = ${id} AND COALESCE(is_deleted, false) = false
@@ -298,9 +321,9 @@ async function update(body: Record<string, unknown>) {
   const priced = result.priced;
   if (!priced.length) return NextResponse.json({ error: "Add at least one item." }, { status: 400 });
 
-  const total = priced.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const windowId = Number(body.orderWindowId) || null;
-  const windowLabel = await labelForWindow(clean(body.windowLabel, 160), windowId);
+  const quote = await priceOrder(body, priced);
+  if ("error" in quote) return NextResponse.json({ error: quote.error }, { status: 400 });
+  const { total, windowId, windowLabel, record } = quote;
 
   // Status only moves when payment crosses the paid/unpaid line. A cook who has
   // already marked an order "ready" should not find it back at "new" because
@@ -336,7 +359,7 @@ async function update(body: Record<string, unknown>) {
         customer_phone = ${fields.phone}, customer_address = ${fields.address},
         shabbos_label = ${windowLabel}, allergies = ${fields.notes},
         total = ${fields.amount}, items = ${fields.items}::jsonb, status = ${status},
-        order_window_id = ${windowId}, payment_method = ${paymentMethod},
+        order_window_id = ${windowId}, payment_method = ${paymentMethod}, pesach_delivery = ${record}::jsonb,
         pending_payment_link = CASE WHEN ${linkIsStale} THEN NULL ELSE pending_payment_link END,
         pending_payment_url = CASE WHEN ${linkIsStale} THEN NULL ELSE pending_payment_url END,
         updated_at = now(), revision = COALESCE(revision, 0) + 1
@@ -353,14 +376,16 @@ async function update(body: Record<string, unknown>) {
         customer_phone = ${fields.phone}, customer_address = ${fields.address},
         shabbos_label = ${windowLabel}, allergies = ${fields.notes},
         total = ${fields.amount}, items = ${fields.items}::jsonb, status = ${status},
-        order_window_id = ${windowId}, payment_method = ${paymentMethod},
+        order_window_id = ${windowId}, payment_method = ${paymentMethod}, pesach_delivery = ${record}::jsonb,
         pending_payment_link = CASE WHEN ${linkIsStale} THEN NULL ELSE pending_payment_link END,
         pending_payment_url = CASE WHEN ${linkIsStale} THEN NULL ELSE pending_payment_url END
       WHERE id = ${id};
     `;
   }
 
-  const cookItems = await syncCookItems(id, priced, fields.notes);
+  const cookItems = await syncCookItems(id, priced,
+    record ? [fields.notes, windowLabel].filter(Boolean).join(" · ") : fields.notes,
+    Boolean(record || order.pesach_delivery));
 
   return NextResponse.json({
     ok: true,
@@ -422,7 +447,7 @@ async function cancelPaymentLink(linkId: string) {
  * they still exist, because the pan may already be in the oven; lines that were
  * removed from the order disappear unless they are already cooked.
  */
-async function syncCookItems(orderId: number, priced: PricedItem[], orderNote: string) {
+async function syncCookItems(orderId: number, priced: PricedItem[], orderNote: string, refreshDate: boolean) {
   try {
     const { rows } = await sql`
       SELECT source_order_label, customer_name, event_date
@@ -432,6 +457,16 @@ async function syncCookItems(orderId: number, priced: PricedItem[], orderNote: s
     `;
     const planned = rows[0];
     if (!planned) return 0;
+    if (refreshDate) {
+      const schedule = await sql`
+        SELECT CASE o.pesach_delivery->>'kind'
+          WHEN 'specific' THEN o.pesach_delivery->>'date'
+          WHEN 'chol-hamoed' THEN NULL
+          ELSE ow.event_date::text END AS event_date
+        FROM orders o LEFT JOIN order_windows ow ON ow.id = o.order_window_id WHERE o.id = ${orderId}
+      `;
+      planned.event_date = schedule.rows[0]?.event_date ?? null;
+    }
 
     let changed = 0;
     for (const [index, item] of priced.entries()) {
@@ -439,6 +474,7 @@ async function syncCookItems(orderId: number, priced: PricedItem[], orderNote: s
       const updated = await sql`
         UPDATE cook_items
         SET item_name = ${item.title}, sold_by = ${item.soldBy}, quantity = ${item.quantity},
+            event_date = CASE WHEN ${refreshDate} THEN ${planned.event_date}::date ELSE event_date END,
             notes = ${notes}, updated_at = now()
         WHERE source_type = 'palate' AND source_order_id = ${String(orderId)}
           AND source_line_key = ${String(index)} AND completed = false

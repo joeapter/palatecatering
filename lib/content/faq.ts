@@ -1,3 +1,4 @@
+import { PESACH_RATES, CANCELLATIONS } from "@/lib/storefront/pesach-delivery";
 /**
  * The questions people actually phone and WhatsApp about.
  *
@@ -23,7 +24,7 @@ export const FAQ: FaqEntry[] = [
     group: "Ordering",
     question: "Can I change or cancel an order after placing it?",
     answer:
-      "Yes, as long as the week has not closed and we have not started cooking. Call or WhatsApp 058-728-0062 with your order number and we will sort it out. After the cutoff the food is already planned and bought, so changes may not be possible.",
+      `For Pesach 2027, please contact us as soon as possible. ${CANCELLATIONS} For regular orders, yes, as long as the week has not closed and we have not started cooking. Call or WhatsApp 058-728-0062 with your order number and we will sort it out. After the cutoff the food is already planned and bought, so changes may not be possible.`,
   },
   {
     group: "Ordering",
@@ -41,7 +42,7 @@ export const FAQ: FaqEntry[] = [
     group: "Delivery & pickup",
     question: "How much is delivery?",
     answer:
-      "It depends on the area, and the exact fee is shown at checkout before you pay. Larger orders in some areas qualify for free delivery, and the cart tells you how close you are to that threshold as you shop.",
+      `Pesach 2027 has separate rates. ${PESACH_RATES} For regular orders, it depends on the area, and the exact fee is shown at checkout before you pay. Larger orders in some areas qualify for free delivery, and the cart tells you how close you are to that threshold as you shop.`,
   },
   {
     group: "Delivery & pickup",

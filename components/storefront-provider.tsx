@@ -5,12 +5,35 @@ import Link from "next/link";
 import type { ProductVariant, StorefrontProduct } from "@/lib/storefront/types";
 import { useOverlay } from "@/lib/hooks/use-overlay";
 import { trackAddToCart } from "@/lib/analytics";
+import {
+  FREE_OVER, STANDARD_TERMS,
+  pesachDeliveryLabel, pesachFeeAgorot, validDelivery, type PesachDelivery,
+} from "@/lib/storefront/pesach-delivery";
+import { PesachDeliveryOptions } from "./pesach-delivery-options";
 import { weekdayClosure } from "@/lib/storefront/weekday-closures";
 import { isPesachDate, pesachMismatch, PESACH_TAG } from "@/lib/storefront/menus";
 
 export type OrderWindow = { id: number | string; name: string; event_date: string; cutoff_at: string; event_type?: string };
 export type DeliveryZone = { id: number | string; name: string; fee: number; minimum_order: number; free_delivery_threshold?: number | null };
-export type OrderContextValue = { orderWindow: OrderWindow; fulfillment: "pickup" | "delivery"; deliveryZone?: DeliveryZone };
+export type OrderContextValue = { orderWindow: OrderWindow; fulfillment: "pickup" | "delivery"; deliveryZone?: DeliveryZone; pesachDelivery?: PesachDelivery };
+export function pesachOption(context: OrderContextValue | null): PesachDelivery | undefined {
+  if (context?.fulfillment !== "delivery" || !isPesachDate(context.orderWindow.event_type)) return;
+  return validDelivery(context.pesachDelivery) ? context.pesachDelivery : { kind: "standard" };
+}
+
+export function estimatedFee(context: OrderContextValue | null, subtotal: number) {
+  if (context?.fulfillment !== "delivery") return 0;
+  const option = pesachOption(context);
+  if (option) return pesachFeeAgorot(Math.round(subtotal * 100), option) / 100;
+  const zone = context.deliveryZone;
+  return zone && (!zone.free_delivery_threshold || subtotal < Number(zone.free_delivery_threshold)) ? Number(zone.fee) : 0;
+}
+
+export function orderLabel(context: OrderContextValue) {
+  const option = pesachOption(context);
+  return option ? `Pesach · ${pesachDeliveryLabel(option)}` : context.orderWindow.name;
+}
+
 export type CartLine = { key: string; kind?: "product" | "bundle"; bundleId?: number; productId?: number | string; variantId?: number; title: string; image: string; variantLabel: string; unitLabel: string; unitPrice: number; quantity: number; quantityStep: number; pesach?: boolean };
 /** Minimal shape the cart needs from a bundle; avoids importing the server type. */
 export type CartBundle = { id: number; name: string; slug: string; image: string; price: number; serves: string };
@@ -176,6 +199,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
  * own confirm button off the bottom.
  */
 function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { open: boolean; current: OrderContextValue | null; notice?: string; prefers?: "pesach" | "other" | null; onClose: () => void; onSave: (value: OrderContextValue) => void }) {
+  const [option, setOption] = useState<PesachDelivery>({ kind: "standard" });
   const [windows, setWindows] = useState<OrderWindow[]>([]); const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [windowId, setWindowId] = useState(""); const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup"); const [zoneId, setZoneId] = useState("");
   // Starts true and is only ever cleared once a fetch lands. Reopening the
@@ -231,6 +255,7 @@ function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { ope
       const zoneMatch = zoneList.find((item) => String(item.id) === String(current?.deliveryZone?.id));
       setZoneId(String(zoneMatch?.id ?? zoneList[0]?.id ?? ""));
 
+      setOption(pesachOption(current) ?? { kind: "standard" });
       setFulfillment(current?.fulfillment || "pickup");
     }).catch(() => {
       // Leave whatever is on screen; the customer can close and retry.
@@ -240,6 +265,7 @@ function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { ope
   if (!open) return null;
   const menuWindows = windows.filter((item) => String(item.id) !== String(weekdayWindow?.id));
   const selectedWindow = mode === "weekday" ? weekdayWindow ?? undefined : menuWindows.find((item) => String(item.id) === windowId) ?? menuWindows[0];
+  const pesachDelivery = fulfillment === "delivery" && isPesachDate(selectedWindow?.event_type);
   const selectedZone = zones.find((item) => String(item.id) === zoneId);
 
   // Two days ahead in Israel time, matching the cutoff rule. The server checks
@@ -334,9 +360,6 @@ function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { ope
           {/* The deadline, spelled out. Two windows can share a date — erev
               Sukkos is also erev Shabbos — and they close on different days, so
               the name alone does not tell the customer what they are choosing. */}
-          {isPesachDate(selectedWindow?.event_type) && fulfillment === "delivery" && (
-            <p className="mt-3 text-sm">Later delivery dates can be arranged. Request your preferred date in the delivery notes at checkout.</p>
-          )}
           {selectedWindow?.cutoff_at && (
             <p className="mt-2 text-xs leading-5 text-ink/55">
               Orders for this date close {new Date(selectedWindow.cutoff_at).toLocaleString("en-IL", { weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Jerusalem" })}.
@@ -346,11 +369,14 @@ function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { ope
             {(["pickup", "delivery"] as const).map((type) => <button key={type} onClick={() => setFulfillment(type)} aria-pressed={fulfillment === type} className={`focus-ring rounded-xl border px-4 py-3.5 text-sm font-bold capitalize ${fulfillment === type ? "border-moss bg-moss text-white" : "border-ink/20 bg-white"}`}>{type}</button>)}
           </div>
           {fulfillment === "delivery" && <label className="mt-5 block text-xs font-bold uppercase">Delivery area
-            <select value={zoneId} onChange={(event) => setZoneId(event.target.value)} className="mt-2 w-full rounded-xl border border-ink/20 bg-white px-4 py-3.5 text-base font-medium normal-case sm:text-sm">{zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.name} · ₪{Number(zone.fee)}</option>)}</select>
+            <select value={zoneId} onChange={(event) => setZoneId(event.target.value)} className="mt-2 w-full rounded-xl border border-ink/20 bg-white px-4 py-3.5 text-base font-medium normal-case sm:text-sm">{zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.name}{!pesachDelivery && ` · ₪${Number(zone.fee)}`}</option>)}</select>
           </label>}
+          {pesachDelivery && (
+            <PesachDeliveryOptions option={option} setOption={setOption} />
+          )}
         </div>
         <div className="border-t border-ink/10 px-6 py-4 sm:px-10">
-          <button disabled={!selectedWindow || (fulfillment === "delivery" && !selectedZone)} onClick={() => selectedWindow && onSave({ orderWindow: selectedWindow, fulfillment, deliveryZone: fulfillment === "delivery" ? selectedZone : undefined })} className="focus-ring w-full rounded-full bg-ink px-6 py-4 text-sm font-bold text-white disabled:opacity-40">Start ordering</button>
+          <button disabled={!selectedWindow || (pesachDelivery && !validDelivery(option)) || (fulfillment === "delivery" && !selectedZone)} onClick={() => selectedWindow && onSave({ orderWindow: selectedWindow, fulfillment, pesachDelivery: pesachDelivery ? option : undefined, deliveryZone: fulfillment === "delivery" ? selectedZone : undefined })} className="focus-ring w-full rounded-full bg-ink px-6 py-4 text-sm font-bold text-white disabled:opacity-40">Start ordering</button>
         </div>
       </div>
     </div>
@@ -395,7 +421,11 @@ function CartDrawer() {
   const blocked = cart.filter((line) => lineMismatch(line, orderContext?.orderWindow));
   const close = useCallback(() => setCartOpen(false), [setCartOpen]);
   useOverlay(cartOpen, close);
-  const subtotal = cart.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0); const zone = orderContext?.deliveryZone; const delivery = orderContext?.fulfillment === "delivery" && zone && (!zone.free_delivery_threshold || subtotal < Number(zone.free_delivery_threshold)) ? Number(zone.fee) : 0; const threshold = zone?.free_delivery_threshold ? Number(zone.free_delivery_threshold) : 0; const progress = threshold ? Math.min(100, subtotal / threshold * 100) : 100;
+  const subtotal = cart.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
+  const option = pesachOption(orderContext);
+  const delivery = estimatedFee(orderContext, subtotal);
+  const threshold = option ? 0 : Number(orderContext?.deliveryZone?.free_delivery_threshold || 0);
+  const progress = threshold ? Math.min(100, subtotal / threshold * 100) : 100;
   if (!cartOpen) return null;
   return (
     // `dvh` rather than `h-full`: on iOS Safari the address bar shrinks the
@@ -460,6 +490,13 @@ function CartDrawer() {
         </div>
 
         <div className="border-t border-ink/10 px-5 py-4 sm:p-6">
+          {option && <div className="mb-3 text-sm">
+            <button className="text-left font-bold underline" onClick={() => { close(); openOrderChooser(); }}>{pesachDeliveryLabel(option)} · Edit</button>
+            {option.kind !== "chol-hamoed" && <p className="mt-1 text-xs">
+              {subtotal > FREE_OVER ? "Standard delivery is free." : STANDARD_TERMS}
+              {option.kind === "specific" && " The ₪100 surcharge applies."}
+            </p>}
+          </div>}
           {threshold > 0 && cart.length > 0 && (
             <div className="mb-4">
               <p className="mb-2 text-xs">{subtotal >= threshold ? "You’ve unlocked free delivery." : `Add ₪${Math.max(0, threshold - subtotal).toFixed(0)} for free delivery.`}</p>

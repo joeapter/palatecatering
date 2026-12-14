@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe } from "@stripe/stripe-js";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useStorefront } from "./storefront-provider";
+import { CANCELLATIONS, PESACH_RATES } from "@/lib/storefront/pesach-delivery";
+import { estimatedFee, orderLabel, pesachOption, useStorefront } from "./storefront-provider";
 import { attachCartContact, currentCartId } from "./cart-recovery";
 import { trackBeginCheckout, trackPurchase } from "@/lib/analytics";
 
@@ -55,6 +56,7 @@ export function CheckoutForm() {
     window: orderContext?.orderWindow.id,
     fulfillment: orderContext?.fulfillment,
     zone: orderContext?.deliveryZone?.id,
+    pesachDelivery: pesachOption(orderContext),
   });
   const [pricedBasis, setPricedBasis] = useState("");
   const stale = Boolean(clientSecret) && Boolean(pricedBasis) && priceBasis !== pricedBasis;
@@ -72,8 +74,7 @@ export function CheckoutForm() {
    */
   const [summary, setSummary] = useState<{ subtotal: number; deliveryFee: number; total: number } | null>(null);
   const subtotal = cart.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
-  const zone = orderContext?.deliveryZone;
-  const estimatedDelivery = orderContext?.fulfillment === "delivery" && zone && (!zone.free_delivery_threshold || subtotal < Number(zone.free_delivery_threshold)) ? Number(zone.fee) : 0;
+  const estimatedDelivery = estimatedFee(orderContext, subtotal);
   const totals = summary && !stale
     ? summary
     : { subtotal, deliveryFee: estimatedDelivery, total: subtotal + estimatedDelivery };
@@ -130,7 +131,7 @@ export function CheckoutForm() {
       ...customer,
       status: "checkout_started",
       orderWindowId: orderContext.orderWindow.id,
-      windowLabel: orderContext.orderWindow.name,
+      windowLabel: orderLabel(orderContext),
       fulfillment: orderContext.fulfillment,
       // `bundleId` travels with the line: lib/cart-lines.ts rebuilds a basket
       // from these rows, so without it a recovery email would restore the
@@ -159,6 +160,7 @@ export function CheckoutForm() {
         orderWindowId: orderContext.orderWindow.id,
         fulfillment: orderContext.fulfillment,
         deliveryZoneId: orderContext.deliveryZone?.id,
+        pesachDelivery: pesachOption(orderContext),
         customer, notes, deliveryNotes,
         // Lets the completed payment mark this exact cart recovered.
         cartId: currentCartId(),
@@ -174,7 +176,7 @@ export function CheckoutForm() {
       // A closed date or a withdrawn delivery area is one tap from being fixed.
       // Leaving the customer looking at an error with a full basket and no
       // control is how an order that was ready to pay gets abandoned instead.
-      if (data.code === "window_closed" || data.code === "zone_invalid") {
+      if (data.code === "window_closed" || data.code === "zone_invalid" || data.code === "delivery_invalid") {
         setFixWithChooser(true);
         openOrderChooser();
       }
@@ -220,8 +222,17 @@ export function CheckoutForm() {
           <input required={orderContext?.fulfillment === "delivery"} autoComplete="street-address" placeholder={orderContext?.fulfillment === "delivery" ? "Delivery address" : "Address (optional)"} value={customer.address} onChange={(e) => setCustomer({ ...customer, address: e.target.value })} className="rounded-xl border border-ink/20 px-4 py-3" />
         </div>
         <textarea placeholder="Order notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-4 min-h-24 w-full rounded-xl border border-ink/20 px-4 py-3" />
-        {orderContext?.orderWindow.event_type === "pesach" && orderContext.fulfillment === "delivery" && (
-          <p className="mt-4 text-sm">Need a later delivery? Request a date below and we’ll confirm it with you.</p>
+        {orderContext?.orderWindow.event_type === "pesach" && (
+          <div className="mt-4 space-y-2 rounded-xl bg-cream p-4 text-sm">
+            {orderContext.fulfillment === "delivery" && <>
+              <p>{PESACH_RATES}</p>
+              <button type="button" onClick={openOrderChooser} className="text-left font-bold underline">
+                {orderLabel(orderContext)} · Change delivery
+              </button>
+              <p>Choose your delivery option above. Notes alone don’t reserve a date.</p>
+            </>}
+            <p className="font-bold">{CANCELLATIONS}</p>
+          </div>
         )}
         <textarea placeholder="Delivery or pickup notes (optional)" value={deliveryNotes} onChange={(e) => setDeliveryNotes(e.target.value)} className="mt-4 min-h-20 w-full rounded-xl border border-ink/20 px-4 py-3" />
 
@@ -266,7 +277,7 @@ export function CheckoutForm() {
 
       <aside className="rounded-3xl bg-moss p-6 text-white sm:p-8">
         <p className="text-xs font-bold tracking-widest text-honey uppercase">Order summary</p>
-        <h2 className="display t-h3 mt-2 font-semibold">{orderContext?.orderWindow.name || "Choose an order date"}</h2>
+        <h2 className="display t-h3 mt-2 font-semibold">{orderContext ? orderLabel(orderContext) : "Choose an order date"}</h2>
         <p className="mt-2 text-sm text-white/65">{orderContext?.fulfillment === "delivery" ? `Delivery to ${orderContext.deliveryZone?.name}` : "Pickup in Beit Shemesh"}</p>
         {/* Where a customer who filled a basket for Shabbos realises it is for a
             Tuesday simcha: switch to a weekday order without leaving checkout. */}
@@ -339,7 +350,7 @@ function Payment({
   const cartItems = cart.map((line) => ({ id: line.productId ?? line.bundleId, title: line.title, price: line.unitPrice, quantity: line.quantity, variant: line.variantLabel }));
   const cartValue = cart.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
 
-  const finish = useCallback(async () => {
+  async function finish() {
     const response = await fetch("/api/checkout/complete", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -356,7 +367,7 @@ function Payment({
     trackPurchase(paymentIntentId, cartValue, cartItems);
     clearCart();
     router.push(`/thank-you?payment_intent=${encodeURIComponent(paymentIntentId)}`);
-  }, [paymentIntentId, clearCart, router]);
+  }
 
   /** The saved-card path: confirmed on the server, so there is no card form. */
   async function payWithSaved() {

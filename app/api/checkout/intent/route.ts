@@ -1,3 +1,4 @@
+import { deliveryRecord, pesachDeliveryLabel, pesachFeeAgorot, validDelivery } from "@/lib/storefront/pesach-delivery";
 import { NextResponse } from "next/server";
 import { sql } from "@vercel/postgres";
 import Stripe from "stripe";
@@ -125,6 +126,16 @@ export async function POST(request: Request) {
     //
     // Pesach is the exception: see `pesachMismatch`.
     const pesachDate = isPesachDate(orderWindow.event_type);
+
+    const needsPesachDelivery = pesachDate && fulfillment === "delivery";
+    if (needsPesachDelivery ? !validDelivery(body.pesachDelivery) : body.pesachDelivery != null) {
+      return NextResponse.json(
+        { error: "Choose a valid delivery option and requested date for your order.", code: "delivery_invalid" },
+        { status: 400 },
+      );
+    }
+    const option = needsPesachDelivery ? body.pesachDelivery : undefined;
+    const windowLabel = option ? `Pesach · ${pesachDeliveryLabel(option)}` : orderWindow.name;
 
     const pricedItems: PricedItem[] = [];
     let subtotalAgorot = 0;
@@ -284,8 +295,10 @@ export async function POST(request: Request) {
         ? null
         : Math.round(Number(zone.free_delivery_threshold) * 100);
       const qualifiesFree = freeThreshold != null && subtotalAgorot >= freeThreshold;
-      deliveryAgorot = qualifiesFree ? 0 : Math.round(Number(zone.fee) * 100);
+      deliveryAgorot = option ? pesachFeeAgorot(subtotalAgorot, option)
+        : qualifiesFree ? 0 : Math.round(Number(zone.fee) * 100);
       deliveryLabel = `Delivery to ${zone.name}`;
+      if (option) deliveryLabel += ` · ${deliveryAgorot / 100} ILS`;
     }
 
     const totalAgorot = subtotalAgorot + deliveryAgorot;
@@ -320,13 +333,15 @@ export async function POST(request: Request) {
       // the redirect that follows is handled on the thank-you page.
       automatic_payment_methods: { enabled: true },
       receipt_email: customerEmail || undefined,
-      description: `Palate order · ${orderWindow.name}`,
+      description: `Palate order · ${windowLabel}`,
       ...(stripeCustomerId ? { customer: stripeCustomerId } : {}),
       // `off_session` is what makes the card reusable on a later visit rather
       // than only within this one. Set solely when the box was ticked.
       ...(saveCard ? { setup_future_usage: "off_session" as const } : {}),
       metadata: {
         order_window_id: String(windowId),
+        ...(option ? { delivery_option: option.kind, delivery_fee_agorot: String(deliveryAgorot),
+          ...(option.kind === "specific" ? { requested_date: option.date } : {}) } : {}),
         customer_email: customerEmail,
         item_count: String(pricedItems.length),
         pricing: "server_authoritative_v2",
@@ -344,7 +359,8 @@ export async function POST(request: Request) {
       customer: body.customer || {},
       items: pricedItems,
       total,
-      shabbosLabel: `${orderWindow.name} · ${deliveryLabel}`,
+      shabbosLabel: `${windowLabel} · ${deliveryLabel}`,
+      ...(option ? { pesachDelivery: deliveryRecord(option, subtotalAgorot) } : {}),
       notes: body.notes || "",
       deliveryNotes: body.deliveryNotes || "",
       paymentIntentId: intent.id,

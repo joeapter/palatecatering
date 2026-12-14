@@ -1,5 +1,5 @@
 "use client";
-import { useStorefront } from "./storefront-provider";
+import { orderLabel, useStorefront } from "./storefront-provider";
 
 /**
  * The strip along the top of every ordering page: which date this basket is
@@ -30,7 +30,7 @@ export function OrderContextBanner() {
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-honey px-5 py-3 text-center text-xs font-bold text-ink">
-      <span>Ordering for {orderContext.orderWindow.name}</span>
+      <span>Ordering for {orderLabel(orderContext)}</span>
       <span>·</span>
       <span>{orderContext.fulfillment === "pickup" ? "Pickup in Beit Shemesh" : `Delivery to ${orderContext.deliveryZone?.name || "— choose an area"}`}</span>
       <span>·</span>

@@ -38,7 +38,7 @@ button:focus-visible,.chip:focus-visible,input:focus-visible,select:focus-visibl
 .grow{flex:1}
 #msg{color:var(--soft);font-size:13px}
 .scroll{overflow:auto;max-height:calc(100dvh - 76px)}
-table{border-collapse:collapse;width:100%;min-width:1500px;font-size:14px}
+table{border-collapse:collapse;width:100%;min-width:1740px;font-size:14px}
 th{position:sticky;top:0;background:var(--bg);z-index:3;text-align:left;font-weight:700;font-size:12.5px;color:var(--soft);padding:8px 6px;border-bottom:2px solid var(--ink);white-space:nowrap}
 th.n,td.n{text-align:right}
 td{border-bottom:1px solid var(--rule);padding:3px 4px;vertical-align:top}
@@ -93,11 +93,11 @@ tr.off td:not(.on):not(.act){opacity:.5}
 <div class="scroll">
  <table>
   <thead><tr>
-   <th class="dish">Dish</th><th>As written</th>
+   <th class="dish">Dish</th><th>Nuts or nut oils?</th><th>Garlic?</th><th>As written</th>
    <th>Size 1</th><th class="n">₪</th><th>Size 2</th><th class="n">₪</th><th>Size 3</th><th class="n">₪</th>
    <th>Customer description</th><th>Open question</th><th>Internal note</th><th>On menu</th><th>Status</th><th></th>
   </tr></thead>
-  <tbody id="rows"><tr><td colspan="14" class="empty">Loading the menu…</td></tr></tbody>
+  <tbody id="rows"><tr><td colspan="16" class="empty">Loading the menu…</td></tr></tbody>
  </table>
 </div>
 <p class="foot">Prices are in shekels. Leave a price empty if it isn't decided yet: it never counts as ₪0. Claude reads this sheet directly, so there's nothing to export; Copy as CSV is there for your own use.</p>
@@ -135,6 +135,7 @@ function shown(it){
  return true;
 }
 const cell=(it,f,cls,ph="")=>`<td class="${cls}"><input data-id="${esc(it.id)}" data-f="${f}" value="${esc(fmt(it[f]))}" placeholder="${esc(ph)}" aria-label="${esc((it.name||"New dish")+" "+f)}"${cls==="p"?' inputmode="decimal"':""}></td>`;
+const ingredient=(it,f)=>`<td><select data-id="${esc(it.id)}" data-f="${f}" aria-label="${esc(it.name)} · ${f}" style="min-width:118px">${["","Yes","No"].map(v=>`<option value="${v}"${it[f]===v?" selected":""}>${v||"Unchecked"}</option>`).join("")}</select></td>`;
 const area=(it,f)=>`<td><textarea data-id="${esc(it.id)}" data-f="${f}" rows="1" aria-label="${esc((it.name||"New dish")+" "+f)}">${esc(fmt(it[f]))}</textarea></td>`;
 
 function row(it){
@@ -143,6 +144,7 @@ function row(it){
  return `<tr class="${k==="off"?"off":""}">
  <td class="dish"><input data-id="${esc(it.id)}" data-f="name" value="${esc(fmt(it.name))}" placeholder="Dish name" aria-label="Dish name">
   <select data-id="${esc(it.id)}" data-f="cat" aria-label="Course" style="font-size:12px;color:var(--soft);min-height:28px;padding:2px 6px">${catOpts}</select></td>
+ ${ingredient(it,"nuts")}${ingredient(it,"garlic")}
  <td class="src">${esc(fmt(it.src))}</td>
  ${cell(it,"s1","s","e.g. half pan")}${cell(it,"p1","p")}${cell(it,"s2","s")}${cell(it,"p2","p")}${cell(it,"s3","s")}${cell(it,"p3","p")}
  ${area(it,"desc")}${area(it,"q")}${area(it,"note")}
@@ -158,16 +160,16 @@ function render(){
  document.getElementById("ready").textContent=ok;
  document.getElementById("readyOf").textContent=`of ${live.length} dishes on the menu are ready`;
  document.getElementById("barFill").style.width=live.length?(ok/live.length*100)+"%":"0";
- if(!list.length){rowsEl.innerHTML=`<tr><td colspan="14" class="empty">${loaded?"No dishes yet.":"Loading the menu…"}</td></tr>`;return}
+ if(!list.length){rowsEl.innerHTML=`<tr><td colspan="16" class="empty">${loaded?"No dishes yet.":"Loading the menu…"}</td></tr>`;return}
  let html="",cats=[...new Set(list.map(i=>i.cat))];
  for(const c of cats){
   const inCat=list.filter(i=>i.cat===c),vis=inCat.filter(shown);
   if(!vis.length&&(filter!=="all"||query))continue;
   const need=inCat.filter(i=>status(i)[0]!=="ok"&&i.on!==false).length;
-  html+=`<tr class="cat"><td colspan="14"><h2>${esc(c)}</h2><span>${inCat.length} dish${inCat.length===1?"":"es"}${need?` · ${need} need something`:" · all ready"}</span><button class="add" data-add="${esc(c)}">+ Add a dish</button></td></tr>`;
+  html+=`<tr class="cat"><td colspan="16"><h2>${esc(c)}</h2><span>${inCat.length} dish${inCat.length===1?"":"es"}${need?` · ${need} need something`:" · all ready"}</span><button class="add" data-add="${esc(c)}">+ Add a dish</button></td></tr>`;
   html+=vis.map(row).join("");
  }
- rowsEl.innerHTML=html||`<tr><td colspan="14" class="empty">Nothing matches.</td></tr>`;
+ rowsEl.innerHTML=html||`<tr><td colspan="16" class="empty">Nothing matches.</td></tr>`;
  if(keep){const el=rowsEl.querySelector(`[data-id="${CSS.escape(keep.id)}"][data-f="${keep.f}"]`);if(el){if(el.type!=="checkbox"&&el.tagName!=="SELECT"){el.value=keep.v;el.focus();try{el.setSelectionRange(keep.s,keep.e)}catch{}}else el.focus()}}
 }
 
@@ -204,15 +206,15 @@ document.querySelectorAll("[data-filter]").forEach(b=>b.addEventListener("click"
  filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(x=>x.setAttribute("aria-pressed",x===b));render()}));
 document.getElementById("q").addEventListener("input",e=>{query=e.target.value.trim().toLowerCase();render()});
 document.getElementById("csv").addEventListener("click",async()=>{
- const head=["Course","Dish","As written","Size 1","Price 1","Size 2","Price 2","Size 3","Price 3","Customer description","Open question","Internal note","On menu","Status"];
+ const head=["Course","Dish","Nuts or nut oils?","Garlic?","As written","Size 1","Price 1","Size 2","Price 2","Size 3","Price 3","Customer description","Open question","Internal note","On menu","Status"];
  const q=v=>{const s=String(v??"");return/[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
- const lines=[head.join(",")].concat(sorted().map(i=>[i.cat,i.name,i.src,i.s1,i.p1,i.s2,i.p2,i.s3,i.p3,i.desc,i.q,i.note,i.on===false?"no":"yes",status(i)[1]].map(q).join(",")));
+ const lines=[head.join(",")].concat(sorted().map(i=>[i.cat,i.name,i.nuts,i.garlic,i.src,i.s1,i.p1,i.s2,i.p2,i.s3,i.p3,i.desc,i.q,i.note,i.on===false?"no":"yes",status(i)[1]].map(q).join(",")));
  try{await navigator.clipboard.writeText(lines.join("\n"));note("Copied — paste into Excel or Google Sheets")}catch{note("Copy was blocked by the browser")}
 });
 
 (async()=>{
  db=await claude.use("db");
- if(!db){loaded=true;rowsEl.innerHTML=`<tr><td colspan="14" class="empty">Sign in to Claude to open this sheet.</td></tr>`;return}
+ if(!db){loaded=true;rowsEl.innerHTML=`<tr><td colspan="16" class="empty">Sign in to Claude to open this sheet.</td></tr>`;return}
  const timer=setTimeout(()=>note("Still connecting… the sheet may be out of date."),10000);
  db.collection("items").onSnapshot(snap=>{
   if(!snap.metadata.fromCache){clearTimeout(timer);loaded=true}

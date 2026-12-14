@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { pesachInformation } from "@/lib/storefront/pesach-info";
 import { getPesachTopics } from "@/lib/site-settings";
 import type { Metadata } from "next";
@@ -78,6 +79,7 @@ export default async function PesachPage() {
                 <div key={index} className="min-w-0 [overflow-wrap:anywhere]">
                   <h3 dir="auto" className="font-bold">{topic.heading}</h3>
                   <p dir="auto" className="mt-1 text-sm leading-6 whitespace-pre-line text-ink/80">{topic.body}</p>
+                  {topic.kashrusLink && <Link className="text-sm font-bold underline" href="/kashrus">Rabbi Lewin’s kashrus information</Link>}
                 </div>
               ))}
             </div>

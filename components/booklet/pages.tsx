@@ -91,7 +91,7 @@ export function IntroPage({ info, contents }: { info: BookletInfo; contents: { n
           {info.delivery && (
             <div>
               <p className={styles.factLabel}>Delivery</p>
-              <p>From {info.delivery}. Later dates by arrangement.</p>
+              <p>From {info.delivery}. See delivery options on page 3.</p>
             </div>
           )}
           {info.closes && (
@@ -136,6 +136,7 @@ export function InformationPage({ topics, info, number }: { topics: Topic[]; inf
           <section key={index}>
             <h3 dir="auto">{topic.heading}</h3>
             <p dir="auto">{topic.body}</p>
+            {topic.kashrusLink && <a className="underline" href="https://www.palatecateringisrael.com/kashrus" target="_top">palatecateringisrael.com/kashrus</a>}
           </section>
         ))}
       </div>

@@ -1,3 +1,4 @@
+import { PESACH_RATES } from "@/lib/storefront/pesach-delivery";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { sql } from "@vercel/postgres";
@@ -74,6 +75,10 @@ export default async function DeliveryPage() {
             We cook in Beit Shemesh and deliver before Shabbos and Yom Tov across Beit Shemesh,
             Jerusalem and the Modiin area. Pickup from the kitchen is always available. Choose
             your area at checkout and the fee is added automatically — there is nothing to work out.
+          </p>
+          <p className="mt-5 rounded-xl border border-rule p-4 text-sm leading-6">
+            <Link className="font-bold underline" href="/holidays/pesach">Pesach 2027</Link> · {PESACH_RATES}
+            {" "}The area rates below apply to regular orders.
           </p>
         </div>
       </section>

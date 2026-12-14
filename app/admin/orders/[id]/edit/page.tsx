@@ -22,7 +22,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
 
   const { rows } = await sql`
     SELECT id, order_number, customer_name, customer_email, customer_phone, customer_address,
-           allergies, total, items, status, payment_method, is_manual, order_window_id,
+           allergies, total, items, status, payment_method, is_manual, order_window_id, pesach_delivery,
            pending_payment_url
     FROM orders
     WHERE id = ${orderId} AND COALESCE(is_deleted, false) = false
@@ -53,9 +53,12 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
   let windows: { id: number; name: string; eventType: string | null }[] = [];
   try {
     const result = await sql`
-      SELECT id, name, event_type FROM order_windows
-      WHERE active = true AND cutoff_at > now() - interval '7 days'
-      ORDER BY event_date ASC LIMIT 12;
+      SELECT id, name, event_type FROM (
+        SELECT id, name, event_type, event_date, row_number() OVER (ORDER BY event_date, id) AS position
+        FROM order_windows WHERE active = true AND cutoff_at > now() - interval '7 days'
+      ) upcoming
+      WHERE position <= 12 OR event_type = 'pesach'
+      ORDER BY event_date, id;
     `;
     windows = result.rows.map((row) => ({ id: row.id, name: row.name, eventType: row.event_type ?? null }));
   } catch {
@@ -80,6 +83,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
       email: order.customer_email || "",
       address: order.customer_address || "",
     },
+    pesachDelivery: order.pesach_delivery ?? undefined,
     orderWindowId: order.order_window_id ? String(order.order_window_id) : "",
     paymentMethod: order.payment_method || "unpaid",
     notes: order.allergies || "",
