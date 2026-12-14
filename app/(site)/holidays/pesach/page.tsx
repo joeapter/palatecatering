@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { sql } from "@vercel/postgres";
-import { getHolidayMenu } from "@/lib/storefront/holiday";
+import { PESACH_SECTIONS, sectionRank } from "@/lib/storefront/menus";
+import { formatCutoffDate, formatEventDate, getHolidayMenu, getHolidayWindow } from "@/lib/storefront/holiday";
 import { HolidayMenu } from "@/components/holiday-menu";
 import { OrderContextBanner } from "@/components/order-context-banner";
 import { breadcrumbs, categoryItemList } from "@/lib/seo/structured-data";
@@ -16,59 +16,13 @@ export const metadata: Metadata = {
   alternates: { canonical: "/holidays/pesach" },
 };
 
-/** Sections in the order of the menu. */
-const SECTION_ORDER = [
-  "Dips & Salads",
-  "Fish",
-  "Soups",
-  "Appetizers",
-  "Chicken",
-  "Meat",
-  "Sides",
-  "Kugels",
-  "Cookies & Cakes",
-  "Desserts",
-];
-
-function sectionRank(name: string) {
-  const index = SECTION_ORDER.indexOf(name);
-  return index === -1 ? SECTION_ORDER.length : index;
-}
-
-/**
- * The erev Pesach delivery, read from its order window so the date and the
- * deadline shown here are the ones checkout enforces — edit them in the admin
- * and this page follows.
- */
-async function getPesachWindow() {
-  try {
-    const { rows } = await sql`
-      SELECT event_date::text AS event_date, cutoff_at, cutoff_at > now() AS open
-      FROM order_windows
-      WHERE event_type = 'pesach' AND active = true AND COALESCE(is_custom, false) = false
-      ORDER BY event_date
-      LIMIT 1;
-    `;
-    return rows[0] as { event_date: string; cutoff_at: string; open: boolean } | undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-const IL = "Asia/Jerusalem";
-
 export default async function PesachPage() {
-  const [menu, pesachWindow] = await Promise.all([getHolidayMenu("pesach"), getPesachWindow()]);
-  const categories = menu.sort((a, b) => sectionRank(a.name) - sectionRank(b.name));
+  const [menu, pesachWindow] = await Promise.all([getHolidayMenu("pesach"), getHolidayWindow("pesach")]);
+  const categories = menu.sort((a, b) => sectionRank(PESACH_SECTIONS, a.name) - sectionRank(PESACH_SECTIONS, b.name));
   const allProducts = categories.flatMap((category) => category.products);
 
-  // Parsed at midday so the date cannot slip a day in either direction.
-  const delivery = pesachWindow
-    ? new Date(`${pesachWindow.event_date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: IL })
-    : null;
-  const closes = pesachWindow
-    ? new Date(pesachWindow.cutoff_at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: IL })
-    : null;
+  const delivery = pesachWindow ? formatEventDate(pesachWindow.event_date) : null;
+  const closes = pesachWindow ? formatCutoffDate(pesachWindow.cutoff_at) : null;
   // Asked of the database, which also decides it at checkout.
   const ordersOpen = Boolean(pesachWindow?.open);
 

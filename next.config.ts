@@ -17,8 +17,14 @@ const nextConfig: NextConfig = {
   // Permanent (308) so search engines move the equity to the new URLs; do not
   // enable until you are willing to keep the new URLs forever.
   async redirects() {
-    if (process.env.LAUNCH_CUTOVER !== "true") return [];
+    // Short links to type or say out loud. Temporary, so they can point at
+    // next year's menu without search engines holding on to this one.
+    const shortLinks = [
+      { source: "/pesach", destination: "/holidays/pesach/menu", permanent: false },
+    ];
+    if (process.env.LAUNCH_CUTOVER !== "true") return shortLinks;
     return [
+      ...shortLinks,
       { source: "/shabbos.html", destination: "/shabbos", permanent: true },
       { source: "/rosh-hashanah.html", destination: "/holidays/rosh-hashanah", permanent: true },
       { source: "/dairy.html", destination: "/holidays", permanent: true },

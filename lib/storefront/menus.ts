@@ -48,3 +48,23 @@ export function pesachMismatch(pesachDate: boolean, pesachDish: boolean) {
     ? "Only dishes from the Pesach menu can be ordered for erev Pesach."
     : "Pesach dishes can only be ordered for the erev Pesach delivery.";
 }
+
+/** The Pesach menu's sections, in the order the page and the booklet print them. */
+export const PESACH_SECTIONS = [
+  "Dips & Salads",
+  "Appetizers",
+  "Fish",
+  "Soups",
+  "Chicken",
+  "Meat",
+  "Sides",
+  "Kugels",
+  "Cookies & Cakes",
+  "Desserts",
+];
+
+/** Position of a section in a printed order; unknown sections go last. */
+export function sectionRank(order: string[], name: string) {
+  const index = order.indexOf(name);
+  return index === -1 ? order.length : index;
+}

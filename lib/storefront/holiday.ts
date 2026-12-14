@@ -81,3 +81,35 @@ export async function getHolidayMenu(tag: string): Promise<StorefrontCategory[]>
     return [];
   }
 }
+
+/**
+ * A seasonal menu's delivery date and deadline, from its order window, so what
+ * a menu page or booklet prints is what checkout enforces. `open` is decided by
+ * the database clock, the same one checkout uses.
+ */
+export async function getHolidayWindow(eventType: string) {
+  try {
+    const { rows } = await sql`
+      SELECT event_date::text AS event_date, cutoff_at, cutoff_at > now() AS open
+      FROM order_windows
+      WHERE event_type = ${eventType} AND active = true AND COALESCE(is_custom, false) = false
+      ORDER BY event_date
+      LIMIT 1;
+    `;
+    return rows[0] as { event_date: string; cutoff_at: string; open: boolean } | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const IL_DATE: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Jerusalem" };
+
+/** "Wednesday 21 April" — the date parsed at midday so it cannot slip a day. */
+export function formatEventDate(date: string) {
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", IL_DATE);
+}
+
+/** "Sunday 18 April" — the cutoff's own day in Israel. */
+export function formatCutoffDate(cutoff: string) {
+  return new Date(cutoff).toLocaleDateString("en-GB", IL_DATE);
+}
