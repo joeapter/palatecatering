@@ -1,3 +1,4 @@
+import { CHANUKAH_OPEN } from "@/lib/storefront/menus";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -16,7 +17,7 @@ import Link from "next/link";
 const SHOW_UNTIL = Date.parse("2026-12-07T22:00:00Z");
 
 export function chanukahPromoIsLive(now: number = Date.now()) {
-  return now < SHOW_UNTIL;
+  return CHANUKAH_OPEN && now < SHOW_UNTIL;
 }
 
 export function ChanukahPromo() {

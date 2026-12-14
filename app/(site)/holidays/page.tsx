@@ -1,3 +1,4 @@
+import { CHANUKAH_OPEN } from "@/lib/storefront/menus";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { breadcrumbs } from "@/lib/seo/structured-data";
@@ -22,7 +23,7 @@ const HOLIDAYS = [
     name: "Chanukah",
     when: "December",
     blurb: "Potato and sweet potato latkes, the Ultimate Latke Platter, empanadas and egg rolls for the eight nights.",
-    live: true,
+    live: CHANUKAH_OPEN,
   },
   { slug: "rosh-hashanah", name: "Rosh Hashanah", when: "September", blurb: "Simanim, round challah, fish, soup and brisket. Ordering opens again next Elul.", live: false },
   { slug: "sukkos", name: "Sukkos", when: "September–October", blurb: "Salatim, soup, salmon, brisket and kugels for the succah. Ordering opens again next Tishrei.", live: false },

@@ -56,14 +56,13 @@ export default function SukkosPage() {
       <section className="px-6 pb-24 lg:px-10">
         <div className="mx-auto max-w-2xl text-center">
           <p className="leading-8 text-ink/70">
-            Sukkos ordering has closed for this year. The kitchen is on Chanukah now —
-            latkes, the Ultimate Latke Platter, empanadas and egg rolls for the eight nights.
+            Sukkos ordering has closed for this year.
           </p>
           <Link
-            href="/holidays/chanukah"
+            href="/holidays"
             className="focus-ring mt-8 inline-block rounded-full bg-ink px-7 py-4 text-sm font-bold text-white"
           >
-            See the Chanukah menu
+            See holiday menus
           </Link>
           <p className="mt-8 text-sm leading-7 text-ink/55">
             Cooking for a simcha, or want next year&rsquo;s menu held for you? Call{" "}

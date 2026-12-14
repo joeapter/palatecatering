@@ -9,6 +9,8 @@
  */
 export type MenuTag = { tag: string; label: string };
 
+export const CHANUKAH_OPEN = false;
+
 export const MENUS: MenuTag[] = [
   { tag: "shabbos", label: "Shabbos" },
   { tag: "chanukah", label: "Chanukah" },

@@ -3,7 +3,7 @@ import { sql } from "@vercel/postgres";
 import Stripe from "stripe";
 import { getCurrentUser } from "@/lib/session";
 import { ensureStripeCustomer } from "@/lib/stripe/customer";
-import { isPesachDate, pesachMismatch, PESACH_TAG } from "@/lib/storefront/menus";
+import { CHANUKAH_OPEN, isPesachDate, pesachMismatch, PESACH_TAG } from "@/lib/storefront/menus";
 
 /**
  * Prices and totals are decided here, from the database, and never from the
@@ -201,6 +201,13 @@ export async function POST(request: Request) {
       if (!row) {
         return NextResponse.json(
           { error: "An item in your cart is no longer available." },
+          { status: 409 },
+        );
+      }
+
+      if (!CHANUKAH_OPEN && row.menu_tags?.length === 1 && row.menu_tags[0] === "chanukah") {
+        return NextResponse.json(
+          { error: `${row.title} is no longer available. Chanukah ordering has closed.` },
           { status: 409 },
         );
       }

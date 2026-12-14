@@ -1,3 +1,5 @@
+import { CHANUKAH_OPEN } from "@/lib/storefront/menus";
+import Link from "next/link";
 import type { Metadata } from "next";
 import { getHolidayMenu } from "@/lib/storefront/holiday";
 import { HolidayMenu } from "@/components/holiday-menu";
@@ -24,6 +26,18 @@ function sectionRank(name: string) {
 }
 
 export default async function ChanukahPage() {
+  if (!CHANUKAH_OPEN) {
+    return (
+      <main className="bg-parchment px-6 py-24 text-center">
+        <h1 className="display t-h1 font-semibold text-pomegranate uppercase">Chanukah</h1>
+        <p className="mt-6">Chanukah ordering has closed for this year.</p>
+        <Link href="/holidays" className="focus-ring mt-6 inline-block underline">
+          See holiday menus
+        </Link>
+      </main>
+    );
+  }
+
   const categories = (await getHolidayMenu("chanukah")).sort(
     (a, b) => sectionRank(a.name) - sectionRank(b.name),
   );
