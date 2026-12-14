@@ -76,14 +76,18 @@ export function Booklet({ pages, title, orderUrl, pdfUrl }: Props) {
   useEffect(() => {
     const root = viewer.current?.parentElement;
     if (!root) return;
-    for (const el of root.querySelectorAll<HTMLElement>("[data-fit]")) {
-      let fit = 1;
-      el.style.setProperty("--fit", "1");
-      while (el.scrollHeight > el.clientHeight + 1 && fit > 0.7) {
-        fit -= 0.03;
-        el.style.setProperty("--fit", fit.toFixed(2));
+    const fitPages = () => {
+      for (const el of root.querySelectorAll<HTMLElement>("[data-fit]")) {
+        let fit = 1;
+        el.style.setProperty("--fit", "1");
+        while (el.scrollHeight > el.clientHeight + 1 && fit > 0.7) {
+          fit -= 0.03;
+          el.style.setProperty("--fit", fit.toFixed(2));
+        }
       }
-    }
+    };
+    fitPages();
+    void document.fonts.ready.then(fitPages);
   }, [size]);
 
   const turn = useCallback(

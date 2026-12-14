@@ -10,7 +10,10 @@ const nextConfig: NextConfig = {
   // bundled. pdfkit in particular reads font metrics (.afm) from disk at
   // runtime; once bundled, that path is rewritten to a directory that does not
   // exist and every kitchen PDF fails with ENOENT.
-  serverExternalPackages: ["pdfkit", "nodemailer"],
+  serverExternalPackages: ["pdfkit", "nodemailer", "@sparticuz/chromium", "puppeteer-core"],
+  outputFileTracingIncludes: {
+    "/menus/palate-pesach-menu-2027.pdf": ["./node_modules/@sparticuz/chromium/bin/**", "./public/menus/pesach-2027-fallback.pdf"],
+  },
   // Launch cutover. These stay OFF until the new storefront has proven parity —
   // shabbos.html is still the shop that takes real orders, and redirecting it
   // early would take ordering down. Flip by setting LAUNCH_CUTOVER=true.

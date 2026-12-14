@@ -1,5 +1,7 @@
 "use client";
 
+import { PesachEditor } from "./pesach-editor";
+import type { Topic } from "@/lib/storefront/pesach-info";
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -31,12 +33,14 @@ async function send(body: unknown) {
 }
 
 export function DesignManager() {
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [schedule, setSchedule] = useState<Topic[]>([]);
   const [slides, setSlides] = useState<Slide[]>([]);
   const [content, setContent] = useState<ContentRow[]>([]);
   const [flags, setFlags] = useState<Record<string, boolean>>({});
   const [images, setImages] = useState<string[]>([]);
   const [dirty, setDirty] = useState<Record<string, string>>({});
-  const [tab, setTab] = useState<"hero" | "text" | "features">("hero");
+  const [tab, setTab] = useState<"hero" | "text" | "features" | "pesach">("hero");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -45,6 +49,8 @@ export function DesignManager() {
     try {
       const data = await fetch("/api/admin/design").then((r) => r.json());
       if (data.error) throw new Error(data.error);
+      setTopics(data.topics || []);
+      setSchedule(data.schedule || []);
       setSlides(data.slides || []);
       setContent(data.content || []);
       setFlags(data.flags || {});
@@ -57,7 +63,12 @@ export function DesignManager() {
     }
   }, []);
 
-  useEffect(() => { queueMicrotask(() => { void load(); }); }, [load]);
+  useEffect(() => {
+    queueMicrotask(() => {
+      if (window.location.hash === "#pesach") setTab("pesach");
+      void load();
+    });
+  }, [load]);
 
   async function run(body: unknown, message = "Saved") {
     setError(""); setStatus("");
@@ -76,7 +87,7 @@ export function DesignManager() {
       {status && <p className="mb-5 rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">{status}</p>}
 
       <div className="mb-7 flex flex-wrap rounded-full bg-ink/5 p-1">
-        {([["hero","Hero slides"],["text","Page text"],["features","Show / hide sections"]] as const).map(([value, label]) => (
+        {([["hero","Hero slides"],["text","Page text"],["pesach","Pesach information"],["features","Show / hide sections"]] as const).map(([value, label]) => (
           <button
             key={value}
             onClick={() => setTab(value)}
@@ -85,6 +96,10 @@ export function DesignManager() {
             {label}
           </button>
         ))}
+      </div>
+
+      <div hidden={tab !== "pesach"}>
+        <PesachEditor initial={topics} schedule={schedule} />
       </div>
 
       {tab === "hero" && (

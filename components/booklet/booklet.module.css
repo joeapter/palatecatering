@@ -18,7 +18,7 @@
   overflow: hidden;
   background: var(--paper);
   color: var(--ink);
-  font-family: var(--font-manrope), Manrope, system-ui, sans-serif;
+  font-family: var(--font-manrope), Manrope, "Noto Sans Hebrew", system-ui, sans-serif;
 }
 
 .body {
@@ -166,7 +166,7 @@
   line-height: 1.2;
 }
 .size {
-  font-family: var(--font-manrope), Manrope, system-ui, sans-serif;
+  font-family: var(--font-manrope), Manrope, "Noto Sans Hebrew", system-ui, sans-serif;
   font-weight: 600;
   font-size: 0.5em;
   letter-spacing: 0.12em;
@@ -193,7 +193,7 @@
 .ownLine { align-self: flex-end; font-family: var(--font-cormorant), "Cormorant Garamond", Georgia, serif; font-weight: 600; font-size: 1.02em; }
 .own { white-space: nowrap; }
 .ownLabel {
-  font-family: var(--font-manrope), Manrope, system-ui, sans-serif;
+  font-family: var(--font-manrope), Manrope, "Noto Sans Hebrew", system-ui, sans-serif;
   font-size: 0.48em;
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -417,3 +417,12 @@
 /* On the framed pages the footer sits inside the frame, not on its line. */
 .cover .footer,
 .back .footer { left: 11cqw; right: 10cqw; bottom: 8.5cqw; }
+
+.information { font-size: calc(3.15cqw * var(--fit)); overflow-wrap: anywhere; }
+.information section { margin-top: 1.3em; padding-top: 1em; border-top: 1px solid var(--rule); }
+.information h3 {
+  font: 600 1.55em/1.1 var(--font-cormorant), "Noto Sans Hebrew", Georgia, serif;
+  color: var(--wine);
+  margin: 0 0 0.35em;
+}
+.information section p { white-space: pre-line; line-height: 1.48; }

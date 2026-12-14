@@ -1,3 +1,7 @@
+import { revalidatePath } from "next/cache";
+import { getPesachTopics } from "@/lib/site-settings";
+import { formatCutoffDate, formatEventDate, getHolidayWindow } from "@/lib/storefront/holiday";
+import { PESACH_INFO_KEY, pesachInformation, validateTopics } from "@/lib/storefront/pesach-info";
 import { NextResponse } from "next/server";
 import { sql } from "@vercel/postgres";
 import { readdir } from "fs/promises";
@@ -36,7 +40,7 @@ const FLAGS = ["packages_enabled", "holidays_enabled"];
 export async function GET(request: Request) {
   if (!isAdminRequest(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const [slides, content, settings, images] = await Promise.all([
+    const [slides, content, settings, images, topics, pesach] = await Promise.all([
       sql`SELECT id, eyebrow, headline, body, image_url, cta_label, cta_href, active, sort_order
           FROM hero_slides ORDER BY sort_order, id;`,
       sql`SELECT key, page, label, help, type, value, sort_order
@@ -44,6 +48,8 @@ export async function GET(request: Request) {
       // Positional parameters because an array is not valid in the tagged form.
       sql.query("SELECT key, value FROM site_settings WHERE key = ANY($1::text[])", [FLAGS]),
       listImages(),
+      getPesachTopics(),
+      getHolidayWindow("pesach"),
     ]);
 
     const flags: Record<string, boolean> = {};
@@ -51,6 +57,9 @@ export async function GET(request: Request) {
     for (const row of settings.rows) flags[row.key] = row.value !== "false";
 
     return NextResponse.json({
+      topics,
+      schedule: pesachInformation(pesach ? formatEventDate(pesach.event_date) : null,
+        pesach?.open ? formatCutoffDate(pesach.cutoff_at) : null, []),
       slides: slides.rows,
       content: content.rows,
       flags,
@@ -67,6 +76,22 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const action = String(body.action || "");
+
+    if (action === "savePesach") {
+      const error = validateTopics(body.topics);
+      if (error) return NextResponse.json({ error }, { status: 400 });
+      const topics = body.topics.map(({ heading, body }: { heading: string; body: string }) => ({
+        heading: heading.trim(), body: body.trim(),
+      }));
+      await sql`
+        INSERT INTO site_settings (key, value, updated_at) VALUES (${PESACH_INFO_KEY}, ${JSON.stringify(topics)}, now())
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
+      `;
+      revalidatePath("/holidays/pesach");
+      revalidatePath("/holidays/pesach/menu");
+      revalidatePath("/menus/palate-pesach-menu-2027.pdf");
+      return NextResponse.json({ ok: true });
+    }
 
     if (action === "setFlag") {
       const key = String(body.key || "");

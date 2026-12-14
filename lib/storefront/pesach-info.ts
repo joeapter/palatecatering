@@ -1,0 +1,64 @@
+export type Topic = { heading: string; body: string };
+
+export const PESACH_INFO_KEY = "pesach_2027_information";
+export const MAX_TOPICS = 30;
+export const MAX_HEADING = 60;
+export const MAX_BODY = 600;
+
+// Keep a whole topic on one page. The editor uses the same estimate as the
+// booklet, including explicit line breaks and words wider than one line.
+function lines(text: string, width: number) {
+  return text.split("\n").reduce((total, line) => {
+    let used = 0;
+    let rows = 1;
+    for (const word of line.split(/\s+/)) {
+      if (used && used + 1 + word.length > width) {
+        rows++;
+        used = 0;
+      }
+      used += (used ? 1 : 0) + word.length;
+      while (used > width) {
+        rows++;
+        used -= width;
+      }
+    }
+    return total + rows;
+  }, 0);
+}
+
+function height(topic: Topic) {
+  return 2 * lines(topic.heading, 28) + lines(topic.body, 42) + 2;
+}
+
+export function validateTopics(topics: Topic[]) {
+  if (!Array.isArray(topics) || topics.length > MAX_TOPICS) return "Please use up to 30 topics.";
+  for (const [index, topic] of topics.entries()) {
+    if (typeof topic?.heading !== "string" || !topic.heading.trim() || topic.heading.length > MAX_HEADING ||
+        typeof topic.body !== "string" || !topic.body.trim() || topic.body.length > MAX_BODY) {
+      return `Include a heading and text for topic ${index + 1}.`;
+    }
+    if (height(topic) > 22) return `Split topic ${index + 1} into shorter topics to fit the printed page.`;
+  }
+}
+
+export function informationPages(topics: Topic[]) {
+  const pages: Topic[][] = [];
+  let remaining = 0;
+  for (const topic of topics) {
+    const size = height(topic);
+    if (size > remaining) {
+      pages.push([]);
+      remaining = 22;
+    }
+    pages[pages.length - 1].push(topic);
+    remaining -= size;
+  }
+  return pages;
+}
+
+export function pesachInformation(delivery: string | null, closes: string | null, extra: Topic[]) {
+  const topics: Topic[] = [];
+  if (closes) topics.push({ heading: "Ordering", body: `Order by ${closes}. Order online or contact us by phone or WhatsApp on 058‑728‑0062.` });
+  if (delivery) topics.push({ heading: "Delivery", body: `Deliveries start ${delivery}. If you need a later date, request it in the delivery notes at checkout. We’ll confirm it with you.` });
+  return [...topics, ...extra];
+}

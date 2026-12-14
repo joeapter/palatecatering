@@ -109,7 +109,9 @@ export function formatEventDate(date: string) {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", IL_DATE);
 }
 
-/** "Sunday 18 April" — the cutoff's own day in Israel. */
+/** Includes the local time so the published deadline matches checkout. */
 export function formatCutoffDate(cutoff: string) {
-  return new Date(cutoff).toLocaleDateString("en-GB", IL_DATE);
+  const date = new Date(cutoff);
+  const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Jerusalem" });
+  return `${date.toLocaleDateString("en-GB", IL_DATE)} at ${time} Israel time`;
 }

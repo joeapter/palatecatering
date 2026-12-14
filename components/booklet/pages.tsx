@@ -1,3 +1,4 @@
+import type { Topic } from "@/lib/storefront/pesach-info";
 import type { BookletMenuPage, BookletRow, BookletSection } from "@/lib/storefront/booklet";
 import styles from "./booklet.module.css";
 
@@ -125,6 +126,24 @@ export function IntroPage({ info, contents }: { info: BookletInfo; contents: { n
   );
 }
 
+export function InformationPage({ topics, info, number }: { topics: Topic[]; info: BookletInfo; number: number }) {
+  return (
+    <div className={styles.page}>
+      <div className={`${styles.body} ${styles.information}`} data-fit>
+        <p className={styles.kicker}>Palate · {info.year}</p>
+        <h2 className={styles.introTitle}>Pesach information</h2>
+        {topics.map((topic, index) => (
+          <section key={index}>
+            <h3 dir="auto">{topic.heading}</h3>
+            <p dir="auto">{topic.body}</p>
+          </section>
+        ))}
+      </div>
+      <Footer info={info} number={number} />
+    </div>
+  );
+}
+
 function Prices({ row }: { row: BookletRow }) {
   return (
     <>
@@ -203,7 +222,7 @@ function Section({ section }: { section: BookletSection }) {
 export function MenuPage({ page, info, number }: { page: BookletMenuPage; info: BookletInfo; number: number }) {
   return (
     <div className={styles.page}>
-      <div className={styles.body} data-fit>
+      <div className={styles.body} data-fit data-menu-page>
         {page.sections.map((section) => (
           <Section key={section.name} section={section} />
         ))}

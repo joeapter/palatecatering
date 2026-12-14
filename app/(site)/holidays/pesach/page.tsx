@@ -1,3 +1,5 @@
+import { pesachInformation } from "@/lib/storefront/pesach-info";
+import { getPesachTopics } from "@/lib/site-settings";
 import type { Metadata } from "next";
 import { PESACH_SECTIONS, sectionRank } from "@/lib/storefront/menus";
 import { formatCutoffDate, formatEventDate, getHolidayMenu, getHolidayWindow } from "@/lib/storefront/holiday";
@@ -17,7 +19,9 @@ export const metadata: Metadata = {
 };
 
 export default async function PesachPage() {
-  const [menu, pesachWindow] = await Promise.all([getHolidayMenu("pesach"), getHolidayWindow("pesach")]);
+  const [menu, pesachWindow, extra] = await Promise.all([
+    getHolidayMenu("pesach"), getHolidayWindow("pesach"), getPesachTopics(),
+  ]);
   const categories = menu.sort((a, b) => sectionRank(PESACH_SECTIONS, a.name) - sectionRank(PESACH_SECTIONS, b.name));
   const allProducts = categories.flatMap((category) => category.products);
 
@@ -25,6 +29,8 @@ export default async function PesachPage() {
   const closes = pesachWindow ? formatCutoffDate(pesachWindow.cutoff_at) : null;
   // Asked of the database, which also decides it at checkout.
   const ordersOpen = Boolean(pesachWindow?.open);
+
+  const topics = pesachInformation(delivery, ordersOpen ? closes : null, extra);
 
   return (
     <main className="bg-parchment">
@@ -64,11 +70,18 @@ export default async function PesachPage() {
         <p className="mt-5 text-[11px] font-bold tracking-[.4em] text-ink/70 uppercase">
           Holiday takeout menu
         </p>
-        {delivery && (
-          <p className="mx-auto mt-6 max-w-md text-sm leading-6 text-ink/70">
-            Deliveries start {delivery}. Later dates by arrangement.
-            {ordersOpen && closes && <span className="block">Orders close {closes}.</span>}
-          </p>
+        {topics.length > 0 && (
+          <section id="information" className="mx-auto mt-8 max-w-4xl border-y border-rule py-6 text-left">
+            <h2 className="display text-center text-3xl font-semibold text-pomegranate">Pesach information</h2>
+            <div className="mt-5 grid gap-x-10 gap-y-5 sm:grid-cols-2">
+              {topics.map((topic, index) => (
+                <div key={index} className="min-w-0 [overflow-wrap:anywhere]">
+                  <h3 dir="auto" className="font-bold">{topic.heading}</h3>
+                  <p dir="auto" className="mt-1 text-sm leading-6 whitespace-pre-line text-ink/80">{topic.body}</p>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
       </section>
 

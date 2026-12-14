@@ -1,9 +1,12 @@
+import "@fontsource/noto-sans-hebrew/hebrew-400.css";
+import { informationPages, pesachInformation } from "@/lib/storefront/pesach-info";
+import { getPesachTopics } from "@/lib/site-settings";
 import type { Metadata, Viewport } from "next";
 import { formatCutoffDate, formatEventDate, getHolidayMenu, getHolidayWindow } from "@/lib/storefront/holiday";
 import { PESACH_SECTIONS, sectionRank } from "@/lib/storefront/menus";
 import { paginate, toSection } from "@/lib/storefront/booklet";
 import { Booklet } from "@/components/booklet/booklet";
-import { BackPage, BlankPage, CoverPage, IntroPage, MenuPage, type BookletInfo } from "@/components/booklet/pages";
+import { BackPage, BlankPage, CoverPage, InformationPage, IntroPage, MenuPage, type BookletInfo } from "@/components/booklet/pages";
 import styles from "@/components/booklet/booklet.module.css";
 
 /**
@@ -12,7 +15,7 @@ import styles from "@/components/booklet/booklet.module.css";
  * It sits outside the shop's (site) layout on purpose — no header, footer or
  * cart, just the book — and reads the same dishes and prices as
  * /holidays/pesach, so the two cannot disagree. The PDF beside it is printed
- * from this page (scripts/booklet-pdf.sh).
+ * from this page. scripts/booklet-pdf.sh refreshes the backup copy.
  */
 
 export const revalidate = 300;
@@ -35,7 +38,9 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#18251f" };
 
 export default async function PesachBookletPage() {
-  const [menu, pesachWindow] = await Promise.all([getHolidayMenu("pesach"), getHolidayWindow("pesach")]);
+  const [menu, pesachWindow, extra] = await Promise.all([
+    getHolidayMenu("pesach"), getHolidayWindow("pesach"), getPesachTopics(),
+  ]);
   const sections = menu
     .sort((a, b) => sectionRank(PESACH_SECTIONS, a.name) - sectionRank(PESACH_SECTIONS, b.name))
     .map(toSection);
@@ -50,16 +55,22 @@ export default async function PesachBookletPage() {
     orderUrlText: "palatecateringisrael.com/holidays/pesach",
   };
 
-  // Cover and welcome are pages 1–2, so the menu starts on page 3.
+  const information = informationPages(pesachInformation(info.delivery, info.closes, extra));
+  const firstMenuPage = 3 + information.length;
   const contents = menuPages.flatMap((page, index) =>
-    page.sections.map((section) => ({ name: section.name, page: index + 3 })),
+    page.sections.map((section) => ({ name: section.name, page: index + firstMenuPage })),
   );
+
+  if (information.length) contents.unshift({ name: "Pesach information", page: 3 });
 
   const pages = [
     <CoverPage key="cover" info={info} />,
     <IntroPage key="intro" info={info} contents={contents} />,
+    ...information.map((topics, index) => (
+      <InformationPage key={`info-${index}`} topics={topics} info={info} number={index + 3} />
+    )),
     ...menuPages.map((page, index) => (
-      <MenuPage key={`menu-${index}`} page={page} info={info} number={index + 3} />
+      <MenuPage key={`menu-${index}`} page={page} info={info} number={index + firstMenuPage} />
     )),
   ];
   // The back cover belongs on a left-hand page, so the page count must be even.
@@ -71,7 +82,7 @@ export default async function PesachBookletPage() {
       <h1 className="sr-only">Palate Pesach menu 2027</h1>
       <Booklet pages={pages} title="Pesach Menu" orderUrl={ORDER_URL} pdfUrl={PDF_URL} />
       {/* The same pages, flat, for printing and the PDF. */}
-      <div className={styles.print} aria-hidden>
+      <div className={styles.print} data-booklet-print aria-hidden>
         {pages.map((page, index) => (
           <div key={index} className={styles.printPage}>{page}</div>
         ))}

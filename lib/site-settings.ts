@@ -1,3 +1,4 @@
+import { PESACH_INFO_KEY, type Topic } from "@/lib/storefront/pesach-info";
 import { sql } from "@vercel/postgres";
 
 /**
@@ -39,4 +40,10 @@ export async function getSiteContent(): Promise<Record<string, string>> {
 export function text(content: Record<string, string>, key: string, fallback: string): string {
   const value = content[key];
   return value && value.trim() ? value : fallback;
+}
+
+/** Keep a failed admin read distinct from an empty list of topics. */
+export async function getPesachTopics(): Promise<Topic[]> {
+  const { rows } = await sql`SELECT value FROM site_settings WHERE key = ${PESACH_INFO_KEY}`;
+  return rows.length ? JSON.parse(rows[0].value) : [];
 }

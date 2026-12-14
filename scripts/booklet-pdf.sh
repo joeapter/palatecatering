@@ -4,7 +4,7 @@
 # green, composed once by hand.)
 #
 # Run against a server showing the current menu (local `next dev`, or the live
-# site), then commit public/menus/. The PDF is a snapshot: re-run this after
+# site), then commit public/menus/. The fallback PDF is a snapshot: re-run this after
 # any price change so the download matches the booklet.
 #
 #   sh scripts/booklet-pdf.sh [base-url]      (default http://localhost:3100)
@@ -16,7 +16,7 @@ OUT="$(cd "$(dirname "$0")/.." && pwd)/public/menus"
 mkdir -p "$OUT"
 
 "$CHROME" --headless=new --user-data-dir="$PROFILE" --disable-gpu --no-pdf-header-footer \
-  --virtual-time-budget=8000 --print-to-pdf="$OUT/palate-pesach-menu-2027.pdf" \
+  --virtual-time-budget=8000 --print-to-pdf="$OUT/pesach-2027-fallback.pdf" \
   "$BASE/holidays/pesach/menu"
 
 rm -rf "$PROFILE"
