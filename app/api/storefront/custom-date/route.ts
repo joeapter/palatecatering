@@ -1,3 +1,4 @@
+import { weekdayClosure } from "@/lib/storefront/weekday-closures";
 import { NextResponse } from "next/server";
 import { sql } from "@vercel/postgres";
 
@@ -18,19 +19,6 @@ export const dynamic = "force-dynamic";
 /** Far enough ahead for a simcha; short enough that the table cannot be filled with junk. */
 const MAX_DAYS_AHEAD = 180;
 const MIN_DAYS_AHEAD = 2;
-
-/**
- * Stretches the kitchen is away. The weekly windows are closed in the admin by
- * pulling their cutoff forward, but a custom date is created on demand, so it
- * has to be refused here. Inclusive, Israel dates.
- */
-const CLOSED_DATES: { from: string; to: string; reason: string }[] = [
-  { from: "2026-09-29", to: "2026-10-10", reason: "We are closed for that date. Please choose a date after 10 October." },
-  // Pesach 5787. Pesach has its own order window. The kitchen
-  // cooks nothing from the everyday menu over Yom Tov and Chol
-  // Hamoed — a weekday order in this stretch would be chametz-menu food.
-  { from: "2027-04-22", to: "2027-04-29", reason: "We are closed over Pesach. For Pesach orders, choose “Pesach” under Shabbos & Yom Tov." },
-];
 
 export async function POST(request: Request) {
   try {
@@ -74,18 +62,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "That is too far ahead — please call us for a date that far out." }, { status: 400 });
     }
 
-    // ISO dates compare correctly as strings.
-    const closed = CLOSED_DATES.find((range) => day >= range.from && day <= range.to);
+    const closed = weekdayClosure(day);
     if (closed) {
-      return NextResponse.json({ error: closed.reason }, { status: 400 });
+      return NextResponse.json({ error: closed }, { status: 400 });
     }
 
     // A date that already has a window — a Shabbos, or another customer's
-    // custom date — is reused rather than duplicated.
+    // custom date — is reused unless it is reserved for the Pesach menu.
+    // Regular deliveries and Pesach deliveries overlap on 14 April.
     const { rows: existing } = await sql`
       SELECT id, name, slug, event_type, event_date::text AS event_date, cutoff_at
       FROM order_windows
       WHERE event_date = ${day}::date AND active = true AND cutoff_at > now()
+        AND event_type IS DISTINCT FROM 'pesach'
       ORDER BY is_custom ASC
       LIMIT 1;
     `;

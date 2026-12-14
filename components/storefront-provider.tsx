@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ProductVariant, StorefrontProduct } from "@/lib/storefront/types";
 import { useOverlay } from "@/lib/hooks/use-overlay";
 import { trackAddToCart } from "@/lib/analytics";
+import { weekdayClosure } from "@/lib/storefront/weekday-closures";
 import { isPesachDate, pesachMismatch, PESACH_TAG } from "@/lib/storefront/menus";
 
 export type OrderWindow = { id: number | string; name: string; event_date: string; cutoff_at: string; event_type?: string };
@@ -248,6 +249,7 @@ function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { ope
   const earliestDate = new Date(Date.parse(`${todayIL}T12:00:00Z`) + 2 * 86400000).toISOString().slice(0, 10);
   const pickedDay = customDate ? new Date(`${customDate}T12:00:00Z`).getUTCDay() : -1;
   const weekendPicked = pickedDay === 5 || pickedDay === 6;
+  const closure = weekdayClosure(customDate);
 
   async function useCustomDate() {
     setCustomBusy(true); setCustomError("");
@@ -313,14 +315,15 @@ function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { ope
               <p className="mt-2 text-xs leading-5 text-ink/55">
                 Sunday to Thursday, at least 2 days in advance — orders close at 23:59 two days before your date.
               </p>
-              {weekendPicked && <p className="mt-2 text-xs font-semibold text-red-700">Weekday orders are Sunday to Thursday. For Friday or Shabbos, choose “Shabbos &amp; Yom Tov”.</p>}
+              {closure && <p role="status" className="mt-2 text-xs font-semibold text-red-700">{closure}</p>}
+              {!closure && weekendPicked && <p className="mt-2 text-xs font-semibold text-red-700">Weekday orders are Sunday to Thursday. For Friday or Shabbos, choose “Shabbos &amp; Yom Tov”.</p>}
               {customError && <p className="mt-2 text-xs font-semibold text-red-700">{customError}</p>}
               {weekdayWindow ? (
                 <p className="mt-3 rounded-lg bg-moss/10 px-3 py-2 text-sm font-semibold text-moss">✓ {weekdayWindow.name}</p>
               ) : (
                 <button
                   onClick={useCustomDate}
-                  disabled={!customDate || customDate < earliestDate || weekendPicked || customBusy}
+                  disabled={!customDate || customDate < earliestDate || weekendPicked || Boolean(closure) || customBusy}
                   className="focus-ring mt-3 w-full rounded-full bg-ink px-4 py-3 text-xs font-bold text-white disabled:opacity-40"
                 >
                   {customBusy ? "Checking…" : "Use this date"}
