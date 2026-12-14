@@ -188,7 +188,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
   function setQuantity(key: string, quantity: number) { setCart((lines) => lines.map((line) => line.key === key ? { ...line, quantity: Math.max(line.quantityStep, quantity) } : line)); }
   function removeLine(key: string) { setCart((lines) => lines.filter((line) => line.key !== key)); }
   const value = { cart, orderContext, cartOpen, setCartOpen, openOrderChooser: () => setChooserOpen(true), contextNotice, clearCart: () => setCart([]), addProduct, addBundle, replaceCart: (lines: CartLine[]) => setCart(lines), setQuantity, removeLine };
-  return <StorefrontContext.Provider value={value}>{children}<OrderChooser open={chooserOpen} current={orderContext} notice={contextNotice} prefers={chooserPrefers} onClose={() => { setChooserOpen(false); setChooserPrefers(null); }} onSave={(selection) => { setOrderContext(selection); setContextNotice(""); setChooserOpen(false); setChooserPrefers(null); }} /><AddedToast notice={added} cartCount={cart.reduce((sum, line) => sum + line.quantity, 0)} onClose={dismissAdded} onViewCart={() => { dismissAdded(); setCartOpen(true); }} /><CartDrawer /></StorefrontContext.Provider>;
+  return <StorefrontContext.Provider value={value}>{children}{chooserOpen && <OrderChooser current={orderContext} notice={contextNotice} prefers={chooserPrefers} onClose={() => { setChooserOpen(false); setChooserPrefers(null); }} onSave={(selection) => { setOrderContext(selection); setContextNotice(""); setChooserOpen(false); setChooserPrefers(null); }} />}<AddedToast notice={added} cartCount={cart.reduce((sum, line) => sum + line.quantity, 0)} onClose={dismissAdded} onViewCart={() => { dismissAdded(); setCartOpen(true); }} /><CartDrawer /></StorefrontContext.Provider>;
 }
 
 /**
@@ -198,13 +198,12 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
  * short screen — the dialog previously had no scroll at all and could push its
  * own confirm button off the bottom.
  */
-function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { open: boolean; current: OrderContextValue | null; notice?: string; prefers?: "pesach" | "other" | null; onClose: () => void; onSave: (value: OrderContextValue) => void }) {
-  const [option, setOption] = useState<PesachDelivery>({ kind: "standard" });
+function OrderChooser({ current, notice, prefers, onClose, onSave }: { current: OrderContextValue | null; notice?: string; prefers?: "pesach" | "other" | null; onClose: () => void; onSave: (value: OrderContextValue) => void }) {
+  // Initialise saved choices when the sheet opens. A slow settings response
+  // must never replace a delivery option the customer has already changed.
+  const [option, setOption] = useState<PesachDelivery>(() => pesachOption(current) ?? { kind: "standard" });
   const [windows, setWindows] = useState<OrderWindow[]>([]); const [zones, setZones] = useState<DeliveryZone[]>([]);
-  const [windowId, setWindowId] = useState(""); const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup"); const [zoneId, setZoneId] = useState("");
-  // Starts true and is only ever cleared once a fetch lands. Reopening the
-  // sheet therefore keeps the list already on screen instead of blanking it,
-  // and nothing sets state synchronously inside the effect below.
+  const [windowId, setWindowId] = useState(""); const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">(current?.fulfillment ?? "pickup"); const [zoneId, setZoneId] = useState("");
   const [loading, setLoading] = useState(true);
   // A weekday order — a bris, a sheva brachos, an ordinary Tuesday — on a
   // date of their own rather than one of the published Shabbos/Yom Tov windows.
@@ -213,9 +212,8 @@ function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { ope
   const [customDate, setCustomDate] = useState("");
   const [customError, setCustomError] = useState("");
   const [customBusy, setCustomBusy] = useState(false);
-  useOverlay(open, onClose);
+  useOverlay(true, onClose);
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     const saved = current?.orderWindow.id;
     const query = saved ? `?window=${encodeURIComponent(String(saved))}` : "";
@@ -255,14 +253,11 @@ function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { ope
       const zoneMatch = zoneList.find((item) => String(item.id) === String(current?.deliveryZone?.id));
       setZoneId(String(zoneMatch?.id ?? zoneList[0]?.id ?? ""));
 
-      setOption(pesachOption(current) ?? { kind: "standard" });
-      setFulfillment(current?.fulfillment || "pickup");
     }).catch(() => {
-      // Leave whatever is on screen; the customer can close and retry.
+      if (!cancelled) setCustomError("Unable to load dates. Close this panel and try again.");
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, current, prefers]);
-  if (!open) return null;
+  }, [current, prefers]);
   const menuWindows = windows.filter((item) => String(item.id) !== String(weekdayWindow?.id));
   const selectedWindow = mode === "weekday" ? weekdayWindow ?? undefined : menuWindows.find((item) => String(item.id) === windowId) ?? menuWindows[0];
   const pesachDelivery = fulfillment === "delivery" && isPesachDate(selectedWindow?.event_type);
@@ -320,6 +315,7 @@ function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { ope
             ))}
           </div>
 
+          {mode === "menu" && !menuWindows.length && customError && <p role="alert" className="mt-3 text-sm text-red-700">{customError}</p>}
           {mode === "menu" ? (
             <label className="mt-5 block text-xs font-bold uppercase">Order window
               <select value={selectedWindow ? String(selectedWindow.id) : ""} onChange={(event) => setWindowId(event.target.value)} disabled={loading || !menuWindows.length} className="mt-2 w-full rounded-xl border border-ink/20 bg-white px-4 py-3.5 text-base font-medium normal-case sm:text-sm disabled:opacity-60">
