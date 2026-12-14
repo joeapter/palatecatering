@@ -13,6 +13,8 @@ export type RebuiltLine = {
   unitPrice: number;
   quantity: number;
   quantityStep: number;
+  /** Pesach dishes may only be ordered for the Pesach window (see lineMismatch). */
+  pesach?: boolean;
 };
 
 /**
@@ -56,7 +58,7 @@ export async function buildCartLines(items: unknown[]) {
     const { rows } = await sql`
       SELECT p.id, p.title, p.image_url,
              pv.id AS variant_id, pv.label, pv.price AS variant_price,
-             pv.unit_label, pv.quantity_step, p.price AS base_price, p.sold_by
+             pv.unit_label, pv.quantity_step, p.price AS base_price, p.sold_by, p.menu_tags
       FROM products p
       LEFT JOIN product_variants pv
         ON pv.id = ${variantId} AND pv.product_id = p.id AND pv.active = true
@@ -81,6 +83,7 @@ export async function buildCartLines(items: unknown[]) {
       unitPrice,
       quantity,
       quantityStep: Number(row.quantity_step) || 1,
+      ...(Array.isArray(row.menu_tags) && row.menu_tags.includes("pesach") ? { pesach: true } : {}),
     });
   }
 
