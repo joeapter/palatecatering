@@ -67,7 +67,7 @@ export function CoverPage({ info }: { info: BookletInfo }) {
         <p className={styles.coverYear}>5787 · {info.year}</p>
       </div>
       <div className={styles.coverFoot}>
-        {info.delivery && <p>Delivered erev {info.holiday} · {info.delivery}</p>}
+        {info.delivery && <p>Deliveries from {info.delivery}</p>}
         <p className={styles.hebrew}>כשר למהדרין</p>
       </div>
       <Footer info={info} />
@@ -90,7 +90,7 @@ export function IntroPage({ info, contents }: { info: BookletInfo; contents: { n
           {info.delivery && (
             <div>
               <p className={styles.factLabel}>Delivery</p>
-              <p>Erev {info.holiday}, {info.delivery}</p>
+              <p>From {info.delivery}. Later dates by arrangement.</p>
             </div>
           )}
           {info.closes && (

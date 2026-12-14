@@ -220,6 +220,9 @@ export function CheckoutForm() {
           <input required={orderContext?.fulfillment === "delivery"} autoComplete="street-address" placeholder={orderContext?.fulfillment === "delivery" ? "Delivery address" : "Address (optional)"} value={customer.address} onChange={(e) => setCustomer({ ...customer, address: e.target.value })} className="rounded-xl border border-ink/20 px-4 py-3" />
         </div>
         <textarea placeholder="Order notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-4 min-h-24 w-full rounded-xl border border-ink/20 px-4 py-3" />
+        {orderContext?.orderWindow.event_type === "pesach" && orderContext.fulfillment === "delivery" && (
+          <p className="mt-4 text-sm">Need a later delivery? Request a date below and we’ll confirm it with you.</p>
+        )}
         <textarea placeholder="Delivery or pickup notes (optional)" value={deliveryNotes} onChange={(e) => setDeliveryNotes(e.target.value)} className="mt-4 min-h-20 w-full rounded-xl border border-ink/20 px-4 py-3" />
 
         {/* Asked before the intent is created, because whether the card may be

@@ -331,6 +331,9 @@ function OrderChooser({ open, current, notice, prefers, onClose, onSave }: { ope
           {/* The deadline, spelled out. Two windows can share a date — erev
               Sukkos is also erev Shabbos — and they close on different days, so
               the name alone does not tell the customer what they are choosing. */}
+          {isPesachDate(selectedWindow?.event_type) && fulfillment === "delivery" && (
+            <p className="mt-3 text-sm">Later delivery dates can be arranged. Request your preferred date in the delivery notes at checkout.</p>
+          )}
           {selectedWindow?.cutoff_at && (
             <p className="mt-2 text-xs leading-5 text-ink/55">
               Orders for this date close {new Date(selectedWindow.cutoff_at).toLocaleString("en-IL", { weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Jerusalem" })}.

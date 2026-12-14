@@ -22,11 +22,11 @@ const PDF_URL = "/menus/palate-pesach-menu-2027.pdf";
 
 export const metadata: Metadata = {
   title: "Pesach Menu 2027",
-  description: "Palate's Pesach takeout menu — turn the pages, then order online for delivery erev Pesach.",
+  description: "Palate's Pesach takeout menu — turn the pages, then order online for delivery before Pesach.",
   alternates: { canonical: "/holidays/pesach/menu" },
   openGraph: {
     title: "Palate · Pesach Menu 2027",
-    description: "Turn the pages of our Pesach menu, then order online for delivery erev Pesach.",
+    description: "Turn the pages of our Pesach menu, then order online for delivery before Pesach.",
     url: "/holidays/pesach/menu",
     images: [{ url: "/menus/palate-pesach-menu-2027-cover.jpg", width: 1200, height: 630, alt: "Palate Pesach menu 2027" }],
   },

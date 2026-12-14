@@ -28,7 +28,7 @@ const HOLIDAYS = [
   { slug: "rosh-hashanah", name: "Rosh Hashanah", when: "September", blurb: "Simanim, round challah, fish, soup and brisket. Ordering opens again next Elul.", live: false },
   { slug: "sukkos", name: "Sukkos", when: "September–October", blurb: "Salatim, soup, salmon, brisket and kugels for the succah. Ordering opens again next Tishrei.", live: false },
   { slug: "purim", name: "Purim", when: "March", blurb: "Seudah spreads and mishloach manos platters.", live: false },
-  { slug: "pesach", name: "Pesach", when: "April", blurb: "Fish, soups, chicken, brisket, kugels and desserts, delivered erev Pesach.", live: true },
+  { slug: "pesach", name: "Pesach", when: "April", blurb: "Fish, soups, chicken, brisket, kugels and desserts. Later delivery dates available by arrangement.", live: true },
   { slug: "shavuos", name: "Shavuos", when: "May–June", blurb: "The dairy menu — lasagna, quiches, cheesecake.", live: false },
 ];
 

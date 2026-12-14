@@ -33,7 +33,7 @@ export function menuLabel(tag: string) {
  *
  * Any dish can otherwise be bought for any open date (migration 0027): erev
  * Sukkos is also erev Shabbos, and the kitchen cooks both runs together. Pesach
- * food is cooked in a kashered kitchen for one delivery, so a Pesach dish can
+ * food is cooked in a kashered kitchen for a separate delivery window, so a Pesach dish can
  * only be ordered for a Pesach date, and a Pesach date only takes Pesach
  * dishes — never a Shabbos kugel or a package from the everyday menu.
  */
@@ -47,8 +47,8 @@ export function isPesachDate(eventType: unknown) {
 export function pesachMismatch(pesachDate: boolean, pesachDish: boolean) {
   if (pesachDate === pesachDish) return "";
   return pesachDate
-    ? "Only dishes from the Pesach menu can be ordered for erev Pesach."
-    : "Pesach dishes can only be ordered for the erev Pesach delivery.";
+    ? "Only dishes from the Pesach menu can be ordered for Pesach."
+    : "Pesach dishes can only be ordered with the Pesach delivery option.";
 }
 
 /** The Pesach menu's sections, in the order the page and the booklet print them. */

@@ -11,7 +11,7 @@ export const revalidate = 300;
 export const metadata: Metadata = {
   title: "Pesach holiday takeout menu",
   description:
-    "Palate's Pesach takeout menu — dips, fish, soups, chicken, meat, sides, kugels, cakes and desserts, delivered erev Pesach. Mehadrin, cooked in Ramat Beit Shemesh.",
+    "Palate's Pesach takeout menu — dips, fish, soups, chicken, meat, sides, kugels, cakes and desserts. Later delivery dates available by arrangement. Mehadrin, cooked in Ramat Beit Shemesh.",
   // Evergreen URL, kept year to year so links and search equity accumulate.
   alternates: { canonical: "/holidays/pesach" },
 };
@@ -66,7 +66,7 @@ export default async function PesachPage() {
         </p>
         {delivery && (
           <p className="mx-auto mt-6 max-w-md text-sm leading-6 text-ink/70">
-            Delivered erev Pesach, {delivery}.
+            Deliveries start {delivery}. Later dates by arrangement.
             {ordersOpen && closes && <span className="block">Orders close {closes}.</span>}
           </p>
         )}
