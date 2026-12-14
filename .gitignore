@@ -13,3 +13,10 @@ next-env.d.ts.bak
 !.env.example
 
 .DS_Store
+
+# Local Pesach working copies and the private Claude transfer bundle
+/exports/Pesach-2027-customer-draft.pdf
+/exports/Pesach-2027-customer-draft.txt
+/exports/Pesach-2027-item-details.xlsx
+/exports/Pesach-2027-proposal.pdf
+/exports/Pesach-2027-Claude-handoff.zip
