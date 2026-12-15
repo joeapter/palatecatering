@@ -90,3 +90,4 @@ Current instructions and outstanding review work are in [CLAUDE-HANDOFF.md](../C
   those notes reached the email and nowhere else: not print packets, order boards or cook list. New orders now store
   allergies + notes + "Delivery: …" in `orders.allergies`; print sheets/boards keep line breaks; the emailed kitchen
   PDF no longer repeats them. Backfilled 33 past orders from the notes in their saved email text.
+- 2026-12-15: Every print sheet (kitchen, driver, customer order, invoice, cook list) now has the same "Allergies & notes" box under the header: order notes plus every dish note, "None" when empty. Dish notes print the same way (→ bold) on all sheets.

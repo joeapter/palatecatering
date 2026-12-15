@@ -60,11 +60,41 @@ function revisionLabel(order: PrintOrder) {
 function money(value: number | string | undefined) { const amount = Number(String(value ?? "0").replace(/[^0-9.-]/g, "")); return `₪${(Number.isFinite(amount) ? amount : 0).toFixed(2)}`; }
 function itemUnitPrice(item: Item) { return item.unitPrice ?? item.unit_price ?? item.price ?? 0; }
 
-function OrderReceipt({ order }: { order: PrintOrder }) { return <section className="print-sheet py-4"><div className="flex justify-between border-b-2 border-black pb-4"><div><p className="text-xs font-bold tracking-widest uppercase">Palate Catering</p><h2 className="mt-1 text-3xl font-bold">Order #{order.order_number}</h2><p className="mt-1 text-sm">{new Date(order.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</p></div><div className="text-right"><p className="font-bold">{order.shabbos_label || "Order"}</p><p className="text-sm">{order.customer_name || "Guest"}</p>{revisionLabel(order) && <p className="text-xs font-bold">{revisionLabel(order)}</p>}</div></div><div className="mt-6 grid gap-2 sm:grid-cols-2"><p><b>Customer:</b> {order.customer_name || "Guest"}</p><p><b>Phone:</b> {order.customer_phone || "Not provided"}</p><p><b>Email:</b> {order.customer_email || "Not provided"}</p><p><b>Address:</b> {order.customer_address || "Pickup"}</p></div>{order.allergies && <div className="mt-5 border border-black p-3 whitespace-pre-line"><b>Allergies / notes:</b> {order.allergies}</div>}<table className="mt-7 w-full border-collapse"><thead><tr className="border-b-2 border-black text-left text-xs uppercase"><th className="py-3">Item</th><th className="py-3">Size</th><th className="py-3 text-right">Qty</th><th className="py-3 text-right">Unit price</th><th className="py-3 text-right">Line total</th></tr></thead><tbody>{(order.items || []).map((item, index) => { const qty = Number(item.quantity) || 1; const price = Number(String(itemUnitPrice(item)).replace(/[^0-9.-]/g, "")) || 0; return <tr key={index} className="border-b border-black/30"><td className="py-4 font-semibold">{item.title || "Item"}{item.note && <span className="block text-sm font-normal italic">{item.note}</span>}</td><td className="py-4">{item.soldBy || "—"}</td><td className="py-4 text-right">{qty}</td><td className="py-4 text-right">{money(price)}</td><td className="py-4 text-right font-semibold">{money(price * qty)}</td></tr>; })}</tbody></table><div className="mt-6 flex justify-end"><p className="border-t-2 border-black px-4 pt-4 text-2xl font-bold">Total: {money(order.total)}</p></div></section>; }
+/**
+ * Allergies & notes, identical on every sheet and always in the same place —
+ * straight under the header. It used to be a bordered box on some sheets, a
+ * line of small print at the foot of others, and labelled three different
+ * ways; the kitchen had to know where to look on each. It is printed even when
+ * empty ("None"), so a blank can be trusted to mean nothing was asked for
+ * rather than that this sheet leaves notes off.
+ *
+ * It holds the order-wide notes (allergies, the customer's checkout notes,
+ * delivery notes) and repeats any note written against a dish, so one box
+ * says everything even though dish notes also print under the dish.
+ */
+function NotesBox({ order }: { order: PrintOrder }) {
+  const dishNotes = (order.items || []).filter((item) => item.note).map((item) => `${item.title || "Item"}: ${item.note}`);
+  const empty = !order.allergies && dishNotes.length === 0;
+  return (
+    <div className={`mt-4 border-2 border-black p-3 ${empty ? "" : "font-bold"}`}>
+      <p className="text-xs font-bold tracking-widest uppercase">Allergies &amp; notes</p>
+      {empty && <p className="mt-1 text-sm font-normal">None</p>}
+      {order.allergies && <p className="mt-1 text-base whitespace-pre-line">{order.allergies}</p>}
+      {dishNotes.map((note, index) => <p key={index} className="mt-1 text-base">→ {note}</p>)}
+    </div>
+  );
+}
 
-function KitchenSheet({ order }: { order: PrintOrder }) { return <section className="print-sheet py-4"><div className="flex justify-between border-b-2 border-black pb-4"><div><p className="text-xs font-bold tracking-widest uppercase">Kitchen prep</p><h2 className="mt-1 text-3xl font-bold">Order #{order.order_number}</h2></div><div className="text-right"><p className="font-bold">{order.customer_name || "Guest"}</p><p className="text-sm">{order.shabbos_label}</p>{revisionLabel(order) && <p className="text-xs font-bold">{revisionLabel(order)}</p>}</div></div>{order.allergies && <div className="mt-5 border-2 border-black p-4 text-lg font-bold whitespace-pre-line">ALLERGIES / NOTES: {order.allergies}</div>}<table className="mt-6 w-full border-collapse text-lg"><thead><tr className="border-b-2 border-black text-left text-xs uppercase"><th className="py-3">Item</th><th className="py-3">Size</th><th className="py-3 text-right">Qty</th></tr></thead><tbody>{(order.items || []).map((item, index) => <tr key={index} className="border-b border-black/30"><td className="py-4 font-semibold">{item.title || "Item"}{item.note && <span className="block text-base font-bold">→ {item.note}</span>}</td><td className="py-4">{item.soldBy || "—"}</td><td className="py-4 text-right text-2xl font-bold">{Number(item.quantity) || 1}</td></tr>)}</tbody></table></section>; }
+/** A note on one dish, printed under it the same way on every sheet. */
+function DishNote({ note }: { note?: string }) {
+  return note ? <span className="block text-sm font-bold">→ {note}</span> : null;
+}
 
-function DriverSheet({ order }: { order: PrintOrder }) { return <section className="print-sheet py-4"><div className="flex justify-between border-b-2 border-black pb-4"><div><p className="text-xs font-bold tracking-widest uppercase">Packing / delivery</p><h2 className="mt-1 text-3xl font-bold">Order #{order.order_number}</h2></div><div className="h-8 w-8 border-2 border-black" aria-label="Delivery completed checkbox" /></div><div className="mt-6 grid gap-3 text-lg"><p><b>Customer:</b> {order.customer_name || "Guest"}</p><p><b>Phone:</b> {order.customer_phone || "Not provided"}</p><p><b>Address:</b> {order.customer_address || "Pickup"}</p><p><b>Order:</b> {order.shabbos_label || "—"}</p>{order.allergies && <p className="border-2 border-black p-3 whitespace-pre-line"><b>Notes:</b> {order.allergies}</p>}</div><h3 className="mt-8 border-b-2 border-black pb-2 text-xs font-bold tracking-widest uppercase">Packing checklist</h3><div>{(order.items || []).map((item, index) => <div key={index} className="flex items-center gap-4 border-b border-black/30 py-4"><span className="h-6 w-6 shrink-0 border-2 border-black" /><span className="flex-1 text-lg font-semibold">{Number(item.quantity) || 1} × {item.title || "Item"}{item.note && <span className="block text-sm font-normal italic">{item.note}</span>}</span><span>{item.soldBy || ""}</span></div>)}</div><div className="mt-10 grid grid-cols-2 gap-10"><p className="border-t border-black pt-2 text-sm">Driver initials</p><p className="border-t border-black pt-2 text-sm">Delivered at</p></div></section>; }
+function OrderReceipt({ order }: { order: PrintOrder }) { return <section className="print-sheet py-4"><div className="flex justify-between border-b-2 border-black pb-4"><div><p className="text-xs font-bold tracking-widest uppercase">Palate Catering</p><h2 className="mt-1 text-3xl font-bold">Order #{order.order_number}</h2><p className="mt-1 text-sm">{new Date(order.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</p></div><div className="text-right"><p className="font-bold">{order.shabbos_label || "Order"}</p><p className="text-sm">{order.customer_name || "Guest"}</p>{revisionLabel(order) && <p className="text-xs font-bold">{revisionLabel(order)}</p>}</div></div><div className="mt-6 grid gap-2 sm:grid-cols-2"><p><b>Customer:</b> {order.customer_name || "Guest"}</p><p><b>Phone:</b> {order.customer_phone || "Not provided"}</p><p><b>Email:</b> {order.customer_email || "Not provided"}</p><p><b>Address:</b> {order.customer_address || "Pickup"}</p></div><NotesBox order={order} /><table className="mt-7 w-full border-collapse"><thead><tr className="border-b-2 border-black text-left text-xs uppercase"><th className="py-3">Item</th><th className="py-3">Size</th><th className="py-3 text-right">Qty</th><th className="py-3 text-right">Unit price</th><th className="py-3 text-right">Line total</th></tr></thead><tbody>{(order.items || []).map((item, index) => { const qty = Number(item.quantity) || 1; const price = Number(String(itemUnitPrice(item)).replace(/[^0-9.-]/g, "")) || 0; return <tr key={index} className="border-b border-black/30"><td className="py-4 font-semibold">{item.title || "Item"}<DishNote note={item.note} /></td><td className="py-4">{item.soldBy || "—"}</td><td className="py-4 text-right">{qty}</td><td className="py-4 text-right">{money(price)}</td><td className="py-4 text-right font-semibold">{money(price * qty)}</td></tr>; })}</tbody></table><div className="mt-6 flex justify-end"><p className="border-t-2 border-black px-4 pt-4 text-2xl font-bold">Total: {money(order.total)}</p></div></section>; }
+
+function KitchenSheet({ order }: { order: PrintOrder }) { return <section className="print-sheet py-4"><div className="flex justify-between border-b-2 border-black pb-4"><div><p className="text-xs font-bold tracking-widest uppercase">Kitchen prep</p><h2 className="mt-1 text-3xl font-bold">Order #{order.order_number}</h2></div><div className="text-right"><p className="font-bold">{order.customer_name || "Guest"}</p><p className="text-sm">{order.shabbos_label}</p>{revisionLabel(order) && <p className="text-xs font-bold">{revisionLabel(order)}</p>}</div></div><NotesBox order={order} /><table className="mt-6 w-full border-collapse text-lg"><thead><tr className="border-b-2 border-black text-left text-xs uppercase"><th className="py-3">Item</th><th className="py-3">Size</th><th className="py-3 text-right">Qty</th></tr></thead><tbody>{(order.items || []).map((item, index) => <tr key={index} className="border-b border-black/30"><td className="py-4 font-semibold">{item.title || "Item"}<DishNote note={item.note} /></td><td className="py-4">{item.soldBy || "—"}</td><td className="py-4 text-right text-2xl font-bold">{Number(item.quantity) || 1}</td></tr>)}</tbody></table></section>; }
+
+function DriverSheet({ order }: { order: PrintOrder }) { return <section className="print-sheet py-4"><div className="flex justify-between border-b-2 border-black pb-4"><div><p className="text-xs font-bold tracking-widest uppercase">Packing / delivery</p><h2 className="mt-1 text-3xl font-bold">Order #{order.order_number}</h2></div><div className="h-8 w-8 border-2 border-black" aria-label="Delivery completed checkbox" /></div><div className="mt-6 grid gap-3 text-lg"><p><b>Customer:</b> {order.customer_name || "Guest"}</p><p><b>Phone:</b> {order.customer_phone || "Not provided"}</p><p><b>Address:</b> {order.customer_address || "Pickup"}</p><p><b>Order:</b> {order.shabbos_label || "—"}</p></div><NotesBox order={order} /><h3 className="mt-8 border-b-2 border-black pb-2 text-xs font-bold tracking-widest uppercase">Packing checklist</h3><div>{(order.items || []).map((item, index) => <div key={index} className="flex items-center gap-4 border-b border-black/30 py-4"><span className="h-6 w-6 shrink-0 border-2 border-black" /><span className="flex-1 text-lg font-semibold">{Number(item.quantity) || 1} × {item.title || "Item"}<DishNote note={item.note} /></span><span>{item.soldBy || ""}</span></div>)}</div><div className="mt-10 grid grid-cols-2 gap-10"><p className="border-t border-black pt-2 text-sm">Driver initials</p><p className="border-t border-black pt-2 text-sm">Delivered at</p></div></section>; }
 
 /**
  * One sheet totalling every dish across the selected orders.
@@ -96,6 +126,7 @@ function CookList({ orders }: { orders: PrintOrder[] }) {
 
   const windows = [...new Set(orders.map((o) => o.shabbos_label).filter(Boolean))];
   const allergies = orders.filter((o) => o.allergies).map((o) => ({ number: o.order_number, note: o.allergies }));
+  const dishNotes = rows.flatMap((row) => row.notes.map((note) => `${note.replace(/^(#\d+): /, "$1 · " + row.title + ": ")}`));
 
   return (
     <section className="print-sheet py-4">
@@ -110,6 +141,17 @@ function CookList({ orders }: { orders: PrintOrder[] }) {
         </div>
       </div>
 
+      {/* Same box, same place as on the per-order sheets: every order's
+          notes, then every dish note, with the order number that asked. */}
+      <div className={`mt-4 border-2 border-black p-3 ${allergies.length || dishNotes.length ? "font-bold" : ""}`}>
+        <p className="text-xs font-bold tracking-widest uppercase">Allergies &amp; notes</p>
+        {!allergies.length && !dishNotes.length && <p className="mt-1 text-sm font-normal">None</p>}
+        {allergies.map((a) => (
+          <p key={a.number} className="mt-1 text-base whitespace-pre-line">#{a.number} {orders.find((o) => o.order_number === a.number)?.customer_name || ""}: {a.note}</p>
+        ))}
+        {dishNotes.map((note, index) => <p key={index} className="mt-1 text-base">→ {note}</p>)}
+      </div>
+
       <table className="mt-4 w-full border-collapse">
         <thead>
           <tr className="border-b-2 border-black text-left text-xs uppercase">
@@ -122,7 +164,7 @@ function CookList({ orders }: { orders: PrintOrder[] }) {
         <tbody>
           {rows.map((row) => (
             <tr key={`${row.title}-${row.size}`} className="border-b border-black/30">
-              <td className="py-2 font-semibold">{row.title}{row.notes.map((note) => <span key={note} className="block text-xs font-normal italic">{note}</span>)}</td>
+              <td className="py-2 font-semibold">{row.title}{row.notes.map((note) => <DishNote key={note} note={note} />)}</td>
               <td className="py-2">{row.size || "—"}</td>
               <td className="py-2 text-right text-xl font-bold tabular-nums">{row.qty}</td>
               {/* A tick box, because this sheet gets worked through rather than read. */}
@@ -132,14 +174,6 @@ function CookList({ orders }: { orders: PrintOrder[] }) {
         </tbody>
       </table>
 
-      {allergies.length > 0 && (
-        <div className="mt-5 border-2 border-black p-3">
-          <p className="text-xs font-bold tracking-widest uppercase">Allergies and notes</p>
-          {allergies.map((a) => (
-            <p key={a.number} className="mt-1 text-sm whitespace-pre-line"><b>#{a.number}:</b> {a.note}</p>
-          ))}
-        </div>
-      )}
     </section>
   );
 }
@@ -191,6 +225,7 @@ function Invoice({ order }: { order: PrintOrder }) {
         <p><b>For:</b> {order.shabbos_label || "—"}</p>
         {order.customer_address && <p className="sm:col-span-2"><b>Delivery:</b> {order.customer_address}</p>}
       </div>
+      <NotesBox order={order} />
 
       <table className="mt-6 w-full border-collapse">
         <thead>
@@ -208,7 +243,7 @@ function Invoice({ order }: { order: PrintOrder }) {
             const price = Number(String(itemUnitPrice(item)).replace(/[^0-9.-]/g, "")) || 0;
             return (
               <tr key={index} className="border-b border-black/30">
-                <td className="py-2 font-semibold">{item.title || "Item"}{item.note && <span className="block text-xs font-normal italic">{item.note}</span>}</td>
+                <td className="py-2 font-semibold">{item.title || "Item"}<DishNote note={item.note} /></td>
                 <td className="py-2">{item.soldBy || "—"}</td>
                 <td className="py-2 text-right">{qty}</td>
                 <td className="py-2 text-right">{money(price)}</td>
@@ -236,7 +271,6 @@ function Invoice({ order }: { order: PrintOrder }) {
           This order has not been paid yet. Please settle before collection or delivery.
         </p>
       )}
-      {order.allergies && <p className="mt-4 text-sm whitespace-pre-line"><b>Notes:</b> {order.allergies}</p>}
       <p className="mt-6 text-xs text-black/60">Thank you — Palate Catering, Beit Shemesh.</p>
     </section>
   );
