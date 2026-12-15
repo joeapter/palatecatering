@@ -177,6 +177,28 @@ function buildOrderSummaryHtml({ customer = {}, items = [], total, shabbosLabel,
     </div>`;
 }
 
+/**
+ * Everything the kitchen and driver must read, as one block for the order row.
+ *
+ * The storefront sends the customer's two text boxes as `notes` and
+ * `deliveryNotes`; only manual orders send `allergies`. The row used to keep
+ * `allergies` alone, so every website customer's notes ("make it gluten free",
+ * "split into 3 tins", kashrus requirements) reached the email and nothing
+ * else: not the print packets, the order boards or the cook list, which all
+ * read this one column.
+ */
+function combineOrderNotes({ allergies, notes, deliveryNotes }) {
+  const clean = (value) => String(value || '').trim();
+  const general = clean(notes);
+  const delivery = clean(deliveryNotes);
+  return [
+    clean(allergies),
+    general,
+    // Customers often type the same thing in both boxes; print it once.
+    delivery && delivery !== general ? `Delivery: ${delivery}` : ''
+  ].filter(Boolean).join('\n');
+}
+
 function buildOrderSummaryText({ customer = {}, items = [], total, shabbosLabel, allergies, notes, deliveryNotes, orderNumber, createdAt }) {
   const lines = [];
   lines.push(`Palate Catering — ${shabbosLabel || 'Shabbos Order'}`);
@@ -657,7 +679,7 @@ module.exports = async (req, res) => {
         ${normalizedCustomer?.phone || ''},
         ${normalizedCustomer?.address || ''},
         ${shabbosLabel || ''},
-        ${allergies || ''},
+        ${combineOrderNotes({ allergies, notes, deliveryNotes })},
         ${total || ''},
         ${JSON.stringify(items || [])},
         ${emailBody || ''},

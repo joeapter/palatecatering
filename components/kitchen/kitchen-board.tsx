@@ -200,7 +200,7 @@ export function KitchenBoard() {
                 </div>
 
                 {order.allergies && (
-                  <p className="mt-3 rounded-xl border-2 border-clay bg-clay/5 p-3 text-sm font-bold text-clay">
+                  <p className="mt-3 rounded-xl border-2 border-clay bg-clay/5 p-3 text-sm font-bold text-clay whitespace-pre-line">
                     ⚠ {order.allergies}
                   </p>
                 )}

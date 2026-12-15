@@ -359,8 +359,8 @@ export function OrdersBoard() {
               </div>
 
               {order.allergies && (
-                <p className="mt-3 rounded-lg bg-honey/25 px-3 py-2 text-xs font-semibold">
-                  Allergies: {order.allergies}
+                <p className="mt-3 rounded-lg bg-honey/25 px-3 py-2 text-xs font-semibold whitespace-pre-line">
+                  Allergies / notes: {order.allergies}
                 </p>
               )}
 
