@@ -259,7 +259,6 @@ export function BackPage({ info }: { info: BookletInfo }) {
         <div className={styles.contact}>
           <a href="tel:+972587280062">{PHONE}</a>
           <a href="https://wa.me/972587280062" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-          <a href="https://instagram.com/palate.catering" target="_blank" rel="noopener noreferrer">@palate.catering</a>
         </div>
         <p className={styles.hebrewSmall}>
           כשר למהדרין באישור הרב דוד משה הלוי לוין
